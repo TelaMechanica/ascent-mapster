@@ -1,0 +1,32 @@
+{
+  "source_repository": "TelaMechanica/ascent-control-plus",
+  "source_revision": "54599478ff4ef53a0f652b7d08587b4a4f50f702",
+  "source_path": "components/mapster-plus",
+  "distribution": "private",
+  "scope": "host processing and authorization contract; no standalone runtime or installer",
+  "changes": [
+    "Replaced captured-style handset labels in parser fixtures with synthetic labels",
+    "Added standalone test instructions and shared core pin",
+    "Normalized trailing blank lines in a test file"
+  ],
+  "host_tests_passed": 78,
+  "files": {
+    "README.md": "0c2c219fae078e795f64f7548915501ecba1c881ac6344fd36914f6e3346e0f9",
+    "docs/BOUNDARY.md": "d624b98dbe401d1a5cfd7c9dfed58e26ce7666f841844101a81ae2759fa7e079",
+    "docs/FORMAT_COMPATIBILITY.md": "8ccc3a367731c5306a8f263ba9789179fe714a9a8164eb37792363c7acbb7069",
+    "docs/MIGRATION_DECISIONS.md": "a9a554073a62880df9f7da7db2562963d2178564aaf48c0c1b9c25b5ecbcdded",
+    "docs/SOURCE_IMPORT.json": "b6aa8a58828d24d4cb55e60474008ce8583b76dd9ca152bb746672b1ef3a8efd",
+    "runtime/caddx_cot.py": "9deaf21de67b768aeb384270e8e0be364205d2b95f2154c80d24b0f0bfd217a7",
+    "runtime/caddx_kmz.py": "73807b25f37cbca38498354520de10ab1e5820e0e3a3a7e1ebf600a951a462a5",
+    "runtime/caddx_map_composite.py": "1281428d7f9b8bc4ab37ad5c29d01261b2a2fb68fd567d837eb11bae4db98e97",
+    "runtime/caddx_map_tiles.py": "fe6fff853c25f82e70e5acf73aa920e598155bc6aad18b0a930059d9ee53ebe9",
+    "runtime/device_tools/map_compositor.cs": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449",
+    "runtime/device_tools/map_compositor.ps1": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e",
+    "runtime/mapster_plus_operations.py": "1c02539cb7a41b12732b2fe7df444183c6503fabd893a0028a17616587342a8e",
+    "shared-core.json": "1f5e46b6ef58bee101489e32691ec3b8d09288bf60333f3e8c8b6e23ebdf9dea",
+    "tests/test_cot_parsing.py": "bd57211717a0b3b51b14d41434e380ff96dd9e7e5758188c387dbd28a2b19c28",
+    "tests/test_kmz_overlay.py": "9ccf0bf3ee5151200fc4def5af64b67a5922680673c6dc70cb65a3d0050aff74",
+    "tests/test_map_composite.py": "9520e98204528c05017af3d8809c7f52e398eb96b8150e90e16ec9582cf5d576",
+    "tests/test_operation_dependencies.py": "63487887beb3c9f17ede29512ba88fbdf29fc57c40953fd3fc49016073397429"
+  }
+}

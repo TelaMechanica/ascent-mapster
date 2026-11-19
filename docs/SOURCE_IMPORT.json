@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "scope": "private_mapping_batch_1_not_installed_extension",
+  "files": [
+    {
+      "path": "runtime/caddx_map_tiles.py",
+      "bytes": 52225,
+      "sha256": "fe6fff853c25f82e70e5acf73aa920e598155bc6aad18b0a930059d9ee53ebe9",
+      "import_mode": "byte_identical"
+    },
+    {
+      "path": "runtime/caddx_map_composite.py",
+      "bytes": 14935,
+      "sha256": "1281428d7f9b8bc4ab37ad5c29d01261b2a2fb68fd567d837eb11bae4db98e97",
+      "import_mode": "byte_identical"
+    },
+    {
+      "path": "runtime/caddx_kmz.py",
+      "bytes": 9612,
+      "sha256": "73807b25f37cbca38498354520de10ab1e5820e0e3a3a7e1ebf600a951a462a5",
+      "import_mode": "byte_identical"
+    },
+    {
+      "path": "runtime/caddx_cot.py",
+      "bytes": 30182,
+      "sha256": "9deaf21de67b768aeb384270e8e0be364205d2b95f2154c80d24b0f0bfd217a7",
+      "import_mode": "byte_identical"
+    },
+    {
+      "path": "runtime/device_tools/map_compositor.cs",
+      "bytes": 5940,
+      "sha256": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449",
+      "import_mode": "byte_identical"
+    },
+    {
+      "path": "runtime/device_tools/map_compositor.ps1",
+      "bytes": 313,
+      "sha256": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e",
+      "import_mode": "byte_identical"
+    },
+    {
+      "path": "tests/test_kmz_overlay.py",
+      "source_sha256": "9ccf0bf3ee5151200fc4def5af64b67a5922680673c6dc70cb65a3d0050aff74",
+      "sha256": "9ccf0bf3ee5151200fc4def5af64b67a5922680673c6dc70cb65a3d0050aff74",
+      "import_mode": "host_integration_tests_deferred",
+      "deferred_tests": []
+    },
+    {
+      "path": "tests/test_map_composite.py",
+      "source_sha256": "09a7b07fb47e511479b3960c490fc5a592392f94fc42ec76dfa74458cf73dfba",
+      "sha256": "691daaa8dbb1f1499a5d92b436a1466a0743a45a7c8fe3e104a4f2ef264ad7b1",
+      "import_mode": "host_integration_tests_deferred",
+      "deferred_tests": [
+        "test_grg_routes_are_host_only_and_reject_overwrite"
+      ]
+    },
+    {
+      "path": "tests/test_cot_parsing.py",
+      "source_sha256": "f9c1d9ae3c7185eddcf54300d53e2be9aa40f92a0ac9da5c4a29cbdec980c80c",
+      "sha256": "9cd03212e814722809f4dfc8c5d8b9786434e190fdf7a2a88aad45c64fb16de6",
+      "import_mode": "host_integration_tests_deferred",
+      "deferred_tests": [
+        "test_the_interface_must_be_named",
+        "test_a_bad_group_or_port_is_refused",
+        "test_nothing_is_ever_sent_back_to_the_network",
+        "test_the_port_is_shared_not_taken",
+        "test_live_multicast_round_trip",
+        "test_silence_is_diagnosed_rather_than_left_blank",
+        "test_a_typed_point_accepts_mgrs_or_a_decimal_pair",
+        "test_an_unresolvable_point_is_refused",
+        "test_mgrs_has_exactly_one_implementation",
+        "test_interfaces_do_not_come_from_the_device_inventory",
+        "test_interfaces_are_enumerated_here",
+        "test_a_disconnected_adapter_is_ranked_last_and_labelled",
+        "test_failing_to_mark_device_links_does_not_empty_the_list",
+        "test_start_joins_every_usable_interface_by_default",
+        "test_an_explicit_interface_is_still_honoured",
+        "test_one_interface_that_cannot_join_does_not_stop_the_others",
+        "test_every_datagram_is_attributed_to_an_interface_and_a_source",
+        "test_silence_names_the_upstream_causes_not_the_adapter"
+      ]
+    }
+  ]
+}
