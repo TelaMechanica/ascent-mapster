@@ -23,7 +23,7 @@
     "runtime/device_tools/map_compositor.cs": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449",
     "runtime/device_tools/map_compositor.ps1": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e",
     "runtime/mapster_plus_operations.py": "1c02539cb7a41b12732b2fe7df444183c6503fabd893a0028a17616587342a8e",
-    "shared-core.json": "1f5e46b6ef58bee101489e32691ec3b8d09288bf60333f3e8c8b6e23ebdf9dea",
+    "shared-core.json": "2007fa7d90f6bb072ce8b162ab97327bfd71f558b31d0ad49d471ef88eebcbe9",
     "tests/test_cot_parsing.py": "bd57211717a0b3b51b14d41434e380ff96dd9e7e5758188c387dbd28a2b19c28",
     "tests/test_kmz_overlay.py": "9ccf0bf3ee5151200fc4def5af64b67a5922680673c6dc70cb65a3d0050aff74",
     "tests/test_map_composite.py": "9520e98204528c05017af3d8809c7f52e398eb96b8150e90e16ec9582cf5d576",
