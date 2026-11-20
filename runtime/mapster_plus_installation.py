@@ -8,6 +8,7 @@ from threading import RLock
 from ascent_core.packages import authorize_execution, plan_install
 from ascent_core.widget_sdk import MAX_ARCHIVE_BYTES, verify_release_payload
 
+import mapster_plus_operations as operations
 from mapster_plus_operations import MANIFEST
 
 
@@ -87,3 +88,32 @@ def restore_legacy_mapster(package_root, context):
         if state['active'] is None or state['previous'] is not None or not state['legacy_available']:
             raise ValueError('Legacy rollback requires an active first-time Mapster+ upgrade')
         _replace(marker, b'{"active":null,"previous":null,"legacy_available":true}\n')
+
+def bind_active_mapster(host, package_root, pins, context_provider):
+    """Bind only the active approved package and its matching installed processors."""
+    payload = active_private_payload(package_root, pins, context_provider())
+    if payload is None:
+        return False
+    runtime = Path(operations.__file__).parent
+    for name, data in payload.items():
+        if name.startswith('runtime/'):
+            installed = runtime / Path(name).relative_to('runtime')
+            if installed.read_bytes() != data:
+                raise ValueError('Installed Mapster+ host files differ from the active archive')
+    processors = (operations, operations.caddx_kmz, operations.caddx_map_composite,
+                  operations.caddx_cot, operations.caddx_map_composite.tiles)
+    if any(Path(module.__file__).resolve().parent != runtime.resolve() for module in processors):
+        raise ValueError('Mapster+ processors were loaded from a different installation')
+
+    def active_context():
+        context = context_provider()
+        authorize_execution(MANIFEST, context)
+        with _lock:
+            marker = Path(package_root) / 'active.json'
+            state = json.loads(marker.read_bytes())
+            if (state.get('active') or {}).get('sha256') != pins['sha256']:
+                raise PermissionError('The active Mapster+ package changed. Restart AC+ to load it.')
+        return context
+
+    host.configure_mapster_plus_operations(operations.MapsterPlusOperations(active_context))
+    return True

@@ -59,3 +59,32 @@ def test_private_activation_and_legacy_restore_keep_map_data(tmp_path):
     restore_legacy_mapster(packages, plus)
     assert active_private_payload(packages, pins, plus) is None
     assert settings.read_bytes() == b'{"synthetic": true}'
+
+
+
+def test_startup_requires_matching_installed_processors_and_rechecks_activation(tmp_path):
+    from mapster_plus_installation import activate_private_archive, bind_active_mapster
+    from mapster_plus_installation import restore_legacy_mapster
+
+    root = Path(__file__).resolve().parents[1]
+    archive = tmp_path / 'release.zip'
+    pins = build_package(root, archive)
+    packages = tmp_path / 'packages'
+    legacy = Installed('mapster', '1.2.5', 'mapster')
+    plus = Context('0.43.65', verified_extensions=frozenset({PLUS}),
+                   loaded_providers=frozenset({PLUS_PROVIDER}), installed_widgets={'mapster': legacy})
+    loaded = []
+
+    class Host:
+        configure_mapster_plus_operations = staticmethod(loaded.append)
+
+    assert bind_active_mapster(Host(), packages, pins, lambda: plus) is False
+    activate_private_archive(packages, archive, pins, plus)
+    assert bind_active_mapster(Host(), packages, pins, lambda: plus)
+    source = tmp_path / 'overlay.kml'
+    source.write_text('<kml><Document><name>Example</name><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>')
+    output = tmp_path / 'maps'
+    assert loaded[0].import_overlay(source, output)['feature_count'] == 1
+    restore_legacy_mapster(packages, plus)
+    with pytest.raises(PermissionError, match='active Mapster'):
+        loaded[0].import_overlay(source, output)
