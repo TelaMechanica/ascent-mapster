@@ -62,7 +62,7 @@ def test_private_activation_and_legacy_restore_keep_map_data(tmp_path):
 
 
 
-def test_startup_requires_matching_installed_processors_and_rechecks_activation(tmp_path):
+def test_startup_requires_matching_installed_processors_and_rechecks_activation(tmp_path, monkeypatch):
     from mapster_plus_installation import activate_private_archive, bind_active_mapster
     from mapster_plus_installation import restore_legacy_mapster
 
@@ -80,6 +80,18 @@ def test_startup_requires_matching_installed_processors_and_rechecks_activation(
 
     assert bind_active_mapster(Host(), packages, pins, lambda: plus) is False
     activate_private_archive(packages, archive, pins, plus)
+    processor = root / 'runtime/caddx_kmz.py'
+    read_bytes = Path.read_bytes
+
+    def read_with_modified_processor(path):
+        data = read_bytes(path)
+        return data + b'\n# simulated modification\n' if path.resolve() == processor else data
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, 'read_bytes', read_with_modified_processor)
+        with pytest.raises(ValueError, match='host files differ'):
+            bind_active_mapster(Host(), packages, pins, lambda: plus)
+    assert loaded == []
     assert bind_active_mapster(Host(), packages, pins, lambda: plus)
     source = tmp_path / 'overlay.kml'
     source.write_text('<kml><Document><name>Example</name><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>')
