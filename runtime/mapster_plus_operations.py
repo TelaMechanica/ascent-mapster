@@ -17,6 +17,8 @@ MANIFEST = dict(package_id='mapster-plus',version='0.1.0',kind='widget',
 
 
 class MapsterPlusOperations:
+    map_tile_error = caddx_map_composite.tiles.MapTileError
+
     def __init__(self, context_provider):
         if not callable(context_provider):
             raise TypeError('An application-owned live context provider is required.')

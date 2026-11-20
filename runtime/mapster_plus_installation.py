@@ -121,3 +121,17 @@ def bind_active_mapster(host, package_root, pins, context_provider):
 
     host.configure_mapster_plus_operations(operations.MapsterPlusOperations(active_context))
     return True
+
+
+def start_installed_mapster(host, package_root, bundled_archive, pins, context_provider):
+    """Activate the bundled release once and bind it before serving requests.
+
+    A persisted inactive marker records an operator rollback. Startup must
+    respect that state instead of reinstalling the bundled release.
+    """
+    root = Path(package_root)
+    with _lock:
+        marker = root / 'active.json'
+        if not marker.exists():
+            activate_private_archive(root, bundled_archive, pins, context_provider())
+        return bind_active_mapster(host, root, pins, context_provider)

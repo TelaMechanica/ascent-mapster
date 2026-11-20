@@ -122,3 +122,29 @@ def test_packaged_startup_uses_private_processors_with_legacy_host_loaded(tmp_pa
     assert bind_active_mapster(Host(), packages, pins, lambda: plus)
     assert type(loaded[0]).import_overlay.__globals__['caddx_kmz'] is private_kmz
     assert private_kmz is not legacy_kmz
+
+
+def test_installed_startup_activates_once_and_respects_legacy_rollback(tmp_path):
+    from mapster_plus_installation import restore_legacy_mapster, start_installed_mapster
+
+    source_root = Path(__file__).resolve().parents[1]
+    archive = tmp_path / 'release.zip'
+    pins = build_package(source_root, archive)
+    packages = tmp_path / 'packages'
+    legacy = Installed('mapster', '1.2.5', 'mapster')
+    plus = Context('0.43.65', verified_extensions=frozenset({PLUS}),
+                   loaded_providers=frozenset({PLUS_PROVIDER}), installed_widgets={'mapster': legacy})
+    loaded = []
+
+    class Host:
+        configure_mapster_plus_operations = staticmethod(loaded.append)
+
+    with pytest.raises(PackageError, match='requires Ascent Control'):
+        start_installed_mapster(Host(), packages, archive, pins, lambda: Context('0.43.65'))
+    assert not packages.exists()
+
+    assert start_installed_mapster(Host(), packages, archive, pins, lambda: plus)
+    assert len(loaded) == 1
+    restore_legacy_mapster(packages, plus)
+    assert not start_installed_mapster(Host(), packages, archive, pins, lambda: plus)
+    assert len(loaded) == 1

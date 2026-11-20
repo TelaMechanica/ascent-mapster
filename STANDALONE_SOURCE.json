@@ -22,7 +22,7 @@
     "runtime/caddx_map_tiles.py": "fe6fff853c25f82e70e5acf73aa920e598155bc6aad18b0a930059d9ee53ebe9",
     "runtime/device_tools/map_compositor.cs": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449",
     "runtime/device_tools/map_compositor.ps1": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e",
-    "runtime/mapster_plus_operations.py": "3cf78876a13fd0e48f0faf8e9271c49947a84d5c42286667be423fb9b0071d3b",
+    "runtime/mapster_plus_operations.py": "e3b040593be87a02871bb31a810f08be034c418ef6f25c567f9bcad962bffd19",
     "shared-core.json": "2007fa7d90f6bb072ce8b162ab97327bfd71f558b31d0ad49d471ef88eebcbe9",
     "tests/test_cot_parsing.py": "bd57211717a0b3b51b14d41434e380ff96dd9e7e5758188c387dbd28a2b19c28",
     "tests/test_kmz_overlay.py": "9ccf0bf3ee5151200fc4def5af64b67a5922680673c6dc70cb65a3d0050aff74",
