@@ -21,7 +21,10 @@ import time
 import urllib.parse
 import zipfile
 from xml.etree import ElementTree as ET
-import caddx_map_tiles as tiles
+if __package__:
+    from . import caddx_map_tiles as tiles
+else:
+    import caddx_map_tiles as tiles
 from caddx_tile_image import check
 
 MAX_ARCHIVE = 512 * 1048576

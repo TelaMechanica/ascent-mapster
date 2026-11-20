@@ -27,7 +27,10 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 try:
-    from caddx_map_tiles import MapTileError
+    if __package__:
+        from .caddx_map_tiles import MapTileError
+    else:
+        from caddx_map_tiles import MapTileError
 except Exception:                                    # pragma: no cover - import shim
     class MapTileError(RuntimeError):
         def __init__(self, code, message, evidence=None):

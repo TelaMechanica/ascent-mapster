@@ -100,3 +100,25 @@ def test_startup_requires_matching_installed_processors_and_rechecks_activation(
     restore_legacy_mapster(packages, plus)
     with pytest.raises(PermissionError, match='active Mapster'):
         loaded[0].import_overlay(source, output)
+
+
+def test_packaged_startup_uses_private_processors_with_legacy_host_loaded(tmp_path):
+    import caddx_kmz as legacy_kmz
+    from runtime import caddx_kmz as private_kmz
+    from runtime.mapster_plus_installation import activate_private_archive, bind_active_mapster
+
+    source_root = Path(__file__).resolve().parents[1]
+    archive = tmp_path / 'release.zip'
+    pins = build_package(source_root, archive)
+    packages = tmp_path / 'packages'
+    plus = Context('0.43.65', verified_extensions=frozenset({PLUS}),
+                   loaded_providers=frozenset({PLUS_PROVIDER}))
+    activate_private_archive(packages, archive, pins, plus)
+    loaded = []
+
+    class Host:
+        configure_mapster_plus_operations = staticmethod(loaded.append)
+
+    assert bind_active_mapster(Host(), packages, pins, lambda: plus)
+    assert type(loaded[0]).import_overlay.__globals__['caddx_kmz'] is private_kmz
+    assert private_kmz is not legacy_kmz

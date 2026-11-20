@@ -8,8 +8,12 @@ from threading import RLock
 from ascent_core.packages import authorize_execution, plan_install
 from ascent_core.widget_sdk import MAX_ARCHIVE_BYTES, verify_release_payload
 
-import mapster_plus_operations as operations
-from mapster_plus_operations import MANIFEST
+if __package__:
+    from . import mapster_plus_operations as operations
+else:
+    import mapster_plus_operations as operations
+
+MANIFEST = operations.MANIFEST
 
 
 _lock = RLock()

@@ -5,9 +5,12 @@ verified loaded-extension context, never request-body/edition settings.
 Processors are implementation details; host routes must call this facade.
 """
 from ascent_core.packages import authorize_execution
-import caddx_cot
-import caddx_kmz
-import caddx_map_composite
+if __package__:
+    from . import caddx_cot, caddx_kmz, caddx_map_composite
+else:
+    import caddx_cot
+    import caddx_kmz
+    import caddx_map_composite
 
 MANIFEST = dict(package_id='mapster-plus',version='0.1.0',kind='widget',
                 family='mapster',requires_product='ascent-control-plus')
