@@ -16,6 +16,13 @@ else:
 MANIFEST = operations.MANIFEST
 
 
+class MapsterPackageChanged(PermissionError):
+    code = 'MAPSTER_PACKAGE_CHANGED'
+
+    def __init__(self):
+        super().__init__('Mapster+ changed while AC+ was running. Restart AC+ to use the selected map software.')
+
+
 _lock = RLock()
 
 
@@ -114,9 +121,13 @@ def bind_active_mapster(host, package_root, pins, context_provider):
         authorize_execution(MANIFEST, context)
         with _lock:
             marker = Path(package_root) / 'active.json'
-            state = json.loads(marker.read_bytes())
-            if (state.get('active') or {}).get('sha256') != pins['sha256']:
-                raise PermissionError('The active Mapster+ package changed. Restart AC+ to load it.')
+            try:
+                state = json.loads(marker.read_bytes())
+                active = state.get('active')
+            except (OSError, ValueError, AttributeError) as error:
+                raise MapsterPackageChanged() from error
+            if not isinstance(active, dict) or active.get('sha256') != pins['sha256']:
+                raise MapsterPackageChanged()
         return context
 
     host.configure_mapster_plus_operations(operations.MapsterPlusOperations(active_context))

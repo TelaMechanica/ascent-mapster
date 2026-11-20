@@ -98,8 +98,13 @@ def test_startup_requires_matching_installed_processors_and_rechecks_activation(
     output = tmp_path / 'maps'
     assert loaded[0].import_overlay(source, output)['feature_count'] == 1
     restore_legacy_mapster(packages, plus)
-    with pytest.raises(PermissionError, match='active Mapster'):
+    with pytest.raises(PermissionError, match='Restart AC') as error:
         loaded[0].import_overlay(source, output)
+    assert error.value.code == 'MAPSTER_PACKAGE_CHANGED'
+    (packages / 'active.json').write_bytes(b'invalid json')
+    with pytest.raises(PermissionError, match='Restart AC') as error:
+        loaded[0].import_overlay(source, output)
+    assert error.value.code == 'MAPSTER_PACKAGE_CHANGED'
 
 
 def test_packaged_startup_uses_private_processors_with_legacy_host_loaded(tmp_path):
