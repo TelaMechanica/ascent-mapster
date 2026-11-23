@@ -12,7 +12,7 @@ else:
     import caddx_kmz
     import caddx_map_composite
 
-MANIFEST = dict(package_id='mapster-plus',version='0.1.1',kind='widget',
+MANIFEST = dict(package_id='mapster-plus',version='0.1.2',kind='widget',
                 family='mapster',requires_product='ascent-control-plus')
 
 
