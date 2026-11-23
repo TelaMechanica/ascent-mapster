@@ -19,3 +19,15 @@ The recipe prints the archive hash and exact file hashes. The package plan
 upgrades legacy Mapster in the existing `mapster` configuration namespace.
 The archive still needs the AC+ install and receiver integration before use.
 
+
+## MAX receiver qualification package
+
+The MAX package is separate from the PC widget archive. Build it from the
+reviewed device-tools directory with
+`python tools/build_max_receiver_package.py DEVICE_TOOLS mapster-max-1.2.2-qualification.zip`.
+The builder pins all input files, including both startup scripts.
+
+With the pinned shared core on `PYTHONPATH`, verify the ZIP with
+`python tools/verify_max_receiver_package.py mapster-max-1.2.2-qualification.zip`.
+The verifier checks the complete archive and each member. These tools operate
+offline. Receiver deployment and physical display require separate checks.
