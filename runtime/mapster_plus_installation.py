@@ -44,15 +44,29 @@ def _replace(path, data):
         staged.unlink(missing_ok=True)
 
 
-def activate_private_archive(package_root, archive_path, pins, context):
-    """Activate approved bytes under the package root, separate from map data."""
-    plan = plan_install(MANIFEST, context)
+def _verify_archive(archive_path, pins):
     with Path(archive_path).open('rb') as source:
         data = source.read(MAX_ARCHIVE_BYTES + 1)
     files = verify_release_payload(data, archive_digest=pins['sha256'],
                                    file_digests=pins['files'])
     if json.loads(files['package.json']) != MANIFEST:
-        raise ValueError('Unexpected Mapster+ package manifest')
+        raise ValueError('Unexpected Mapster package manifest')
+    return data
+
+
+def review_private_archive(archive_path, pins, context):
+    """Describe a verified Mapster package without changing package or map data."""
+    plan = plan_install(MANIFEST, context)
+    _verify_archive(archive_path, pins)
+    return {'id': MANIFEST['family'], 'name': 'Mapster', 'version': MANIFEST['version'],
+            'sha256': pins['sha256'], 'action': plan.action,
+            'config_namespace': plan.config_namespace}
+
+
+def activate_private_archive(package_root, archive_path, pins, context):
+    """Activate approved bytes under the package root, separate from map data."""
+    plan = plan_install(MANIFEST, context)
+    data = _verify_archive(archive_path, pins)
     root = Path(package_root)
     with _lock:
         root.mkdir(parents=True, exist_ok=True)

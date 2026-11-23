@@ -33,6 +33,26 @@ def test_private_package_reuses_existing_mapster_namespace(tmp_path):
     assert not plan.requires_config_migration
 
 
+def test_archive_review_checks_identity_without_writing_package_state(tmp_path):
+    from mapster_plus_installation import review_private_archive
+
+    root = Path(__file__).resolve().parents[1]
+    archive = tmp_path / 'mapster-0.1.0.zip'
+    pins = build_package(root, archive)
+    plus = Context('0.43.65', verified_extensions=frozenset({PLUS}),
+                   loaded_providers=frozenset({PLUS_PROVIDER}))
+    review = review_private_archive(archive, pins, plus)
+    assert (review['id'], review['name'], review['config_namespace']) == (
+        'mapster', 'Mapster', 'mapster')
+    assert list(tmp_path.iterdir()) == [archive]
+    with pytest.raises(PackageError):
+        review_private_archive(archive, pins, Context('0.43.65'))
+    archive.write_bytes(archive.read_bytes() + b'damaged')
+    with pytest.raises(ValueError):
+        review_private_archive(archive, pins, plus)
+    assert list(tmp_path.iterdir()) == [archive]
+
+
 def test_private_activation_and_legacy_restore_keep_map_data(tmp_path):
     from mapster_plus_installation import activate_private_archive, active_private_payload
     from mapster_plus_installation import restore_legacy_mapster
