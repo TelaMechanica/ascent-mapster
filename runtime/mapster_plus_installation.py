@@ -20,7 +20,7 @@ class MapsterPackageChanged(PermissionError):
     code = 'MAPSTER_PACKAGE_CHANGED'
 
     def __init__(self):
-        super().__init__('Mapster+ changed while AC+ was running. Restart AC+ to use the selected map software.')
+        super().__init__('Mapster changed while AC+ was running. Restart AC+ to use the selected map software.')
 
 
 _lock = RLock()
