@@ -14,7 +14,7 @@ repository's `runtime/` directory. Run `python -m pytest tests`.
 ## Private host package build
 
 Using the same pinned shared source and `PYTHONPATH`, build a private host
-archive with `python tools/build_package.py /path/to/mapster-0.1.0.zip`.
+archive with `python tools/build_package.py /path/to/mapster-0.1.1.zip`.
 The recipe prints the archive hash and exact file hashes. The package plan
 upgrades legacy Mapster in the existing `mapster` configuration namespace.
 The archive still needs the AC+ install and receiver integration before use.

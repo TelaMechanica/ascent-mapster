@@ -16,6 +16,8 @@ def test_private_package_reuses_existing_mapster_namespace(tmp_path):
     assert one.read_bytes() == two.read_bytes()
     with ZipFile(one) as package:
         manifest = json.loads(package.read('package.json'))
+        assert package.read('runtime/mapster_storage.py') == (
+            root / 'runtime' / 'mapster_storage.py').read_bytes()
         assert set(package.namelist()) == {
             'package.json', *[name for name in
                              json.loads((root / 'STANDALONE_SOURCE.json').read_bytes())['files']
@@ -37,7 +39,7 @@ def test_archive_review_checks_identity_without_writing_package_state(tmp_path):
     from mapster_plus_installation import review_private_archive
 
     root = Path(__file__).resolve().parents[1]
-    archive = tmp_path / 'mapster-0.1.0.zip'
+    archive = tmp_path / 'mapster-0.1.1.zip'
     pins = build_package(root, archive)
     plus = Context('0.43.65', verified_extensions=frozenset({PLUS}),
                    loaded_providers=frozenset({PLUS_PROVIDER}))
