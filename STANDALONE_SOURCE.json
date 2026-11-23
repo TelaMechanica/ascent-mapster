@@ -8,11 +8,12 @@
     "Replaced captured-style handset labels in parser fixtures with synthetic labels",
     "Added standalone test instructions and shared core pin",
     "Normalized trailing blank lines in a test file",
-    "Carry the existing Mapster storage policy in the widget archive"
+    "Carry the existing Mapster storage policy in the widget archive",
+    "Include the existing verified package activation module"
   ],
   "host_tests_passed": 78,
   "files": {
-    "README.md": "17106526a6160177ead4e3f12d9f6b01580e445745fc3a083bd5566ea8f74b57",
+    "README.md": "46cac531e84d57df91d1fec47384a5a21a03032548c5d0fa50c07b9677a3f243",
     "docs/BOUNDARY.md": "d624b98dbe401d1a5cfd7c9dfed58e26ce7666f841844101a81ae2759fa7e079",
     "docs/FORMAT_COMPATIBILITY.md": "8ccc3a367731c5306a8f263ba9789179fe714a9a8164eb37792363c7acbb7069",
     "docs/MIGRATION_DECISIONS.md": "a9a554073a62880df9f7da7db2562963d2178564aaf48c0c1b9c25b5ecbcdded",
@@ -23,7 +24,8 @@
     "runtime/caddx_map_tiles.py": "fe6fff853c25f82e70e5acf73aa920e598155bc6aad18b0a930059d9ee53ebe9",
     "runtime/device_tools/map_compositor.cs": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449",
     "runtime/device_tools/map_compositor.ps1": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e",
-    "runtime/mapster_plus_operations.py": "b72aa37e0e9b87ed67e515e7bebf7847a4b525933035b84d514267475998012d",
+    "runtime/mapster_plus_installation.py": "ad81b844b6f50d1ee246326f47f6c53fa9b071088f30bace76ae542a9c55925d",
+    "runtime/mapster_plus_operations.py": "cd9a51911f8ebee891a1a5a14b4a4a06a2d771ce65e5c36f41af300e0b38c94a",
     "runtime/mapster_storage.py": "306bad745dc71a8f5e833019abafb1c29637f81c9cd6b10750c64b4e6b25e097",
     "shared-core.json": "2007fa7d90f6bb072ce8b162ab97327bfd71f558b31d0ad49d471ef88eebcbe9",
     "tests/test_cot_parsing.py": "bd57211717a0b3b51b14d41434e380ff96dd9e7e5758188c387dbd28a2b19c28",
