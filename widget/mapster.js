@@ -672,16 +672,41 @@ function mapsDeployPanel(){
   let body=`<div class="kv"><span>Package</span><span><select id="depPkg"${busy?' disabled':''}>`
     +`<option value="">— choose —</option>${opts}</select></span></div>`;
   const v=m.doc?.vrx;
-  body+=notice('Deploying a dataset to a receiver, and reading its live map state, are performed by the Ascent Control host. The standalone widget builds packages on this PC and prints the manual deploy steps.','warn');
+  const rt=state.vrxRuntime;
+  body+=notice('Deploy a built dataset to the configured receiver over its runtime bridge. Installing the Mapster engine software on a receiver is the Ascent Control host (Widget Manager); this sends map datasets to a receiver that already has it.','warn');
   body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
     +`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`
     +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
+    // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
+    +`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`
+    +`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`
     +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
     +`</div>`;
   if(dp.clearResult) body+=notice(dp.clearResult,'');
+  if(dp.cotResult) body+=notice(dp.cotResult,dp.cotResultCls||'');
   body+=kv('Mapster on VRX', v?.widget_active?val('ON SCREEN','good')
-      :(!v?.connected?val('HOST-ONLY (no receiver link here)','muted'):val(v.renderer||'IDLE','warnc')),false);
+      :(!v?.connected?val('NOT CONNECTED','muted')
+        :v?.map_file_missing?val('MAP FILE MISSING — PRESS LOAD MAP DATASET TO SEND IT AGAIN','bad')
+        :v?.overlay?.live===false?val('OVERLAY STATUS UNAVAILABLE','warnc')
+        :v?.engine_publishing?val('DISPLAY STATUS NOT CONFIRMED','warnc')
+        :val(v.renderer||'IDLE','warnc')),false);
+  if(v?.connected) body+=kv('Map loaded',v?.map?`${esc(v.map)}${v.zoom_min!=null?` · z${v.zoom_min}–z${v.zoom_max}`:''}`:'none',false);
   if(v && !v.connected && v.reason) body+=notice(v.reason);
+  // (d) VRX runtime bridge link: connect / disconnect / probe. The same bridge the
+  // deploy path uses, so a green probe here means the same thing it means there.
+  body+=`<h3>RECEIVER RUNTIME LINK</h3>`;
+  const linked=!!rt?.connected;
+  body+=kv('Runtime bridge',linked?val(`CONNECTED · ${esc(rt.adapter||'vrx-bridge')}`,'good')
+      :(rt?.probe?.reachable?val('REACHABLE (not adopted)','warnc')
+        :val(rt?.reason?'NO RECEIVER':(rt?.probe?.error||'NOT CONNECTED'),'muted')),false);
+  if(rt?.reason) body+=notice(rt.reason);
+  else if(rt?.probe&&!rt.probe.reachable&&rt.probe.message) body+=notice(humanError(rt.probe.message),'warn');
+  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+    +`<button class="secondary" id="rtConnect"${state.vrxRuntimeBusy?' disabled':''}>CONNECT RUNTIME</button>`
+    +`<button class="secondary" id="rtDisconnect"${!linked||state.vrxRuntimeBusy?' disabled':''}>DISCONNECT</button>`
+    +`<button class="secondary" id="rtProbe"${state.vrxRuntimeBusy?' disabled':''}>PROBE</button>`
+    +`</div>`;
+  if(state.vrxRuntimeError) body+=notice(humanError(state.vrxRuntimeError),'error');
   if(job&&(job.running||job.error)){
     if(job.map_server_running) body+=kv('Serving from',`${job.map_server_root} · port ${job.map_server_port}`);
     body+=deployStageList(job);
@@ -705,6 +730,7 @@ function mapsDeployPanel(){
 
 function bindDeploy(){
   const dp=deployState();
+  bindStoredMapSelection();
   const sel=$('#depPkg');
   if(sel) sel.onchange=()=>{ dp.name=sel.value; dp.job=null; dp.manual=null; dp.clearResult=null; render(); };
   const go=$('#depGo');
@@ -716,10 +742,46 @@ function bindDeploy(){
   };
   $('#depRemove')?.addEventListener('click',async()=>{
     dp.error=null; dp.clearResult=null;
-    try{ await post('/api/maps/clear',{delete_files:true}); }
+    try{ const r=await post('/api/maps/clear',{delete_files:true});
+      dp.clearResult=`Removed from the receiver (${r.files_removed??0} file(s) deleted). Deploy again to put a map back.`;
+      dp.job=null; }
     catch(e){ dp.error=e; }
+    await reloadMaps(); render();
+  });
+  // (c) CHECK VRX -- explicit map-status read (connects on demand, then reports).
+  $('#depCheck')?.addEventListener('click',async()=>{
+    dp.error=null;
+    try{ await post('/api/maps/vrx-status',{}); }catch(e){ dp.error=e; }
+    await reloadMaps(); await reloadVrxRuntime(); render();
+  });
+  // (b) CLEAR DROPPED POINTS -- clear the receiver's CoT markers (not live contacts).
+  $('#depClearCot')?.addEventListener('click',async()=>{
+    if(!confirm('Clear dropped TAK points from this receiver?\n\n'
+      +'Route points and markers are removed. Live contacts — people and\n'
+      +'vehicles still transmitting — stay on the map.')) return;
+    dp.error=null; dp.cotResult=null;
+    try{
+      const r=await post('/api/maps/clear-cot',{scope:'markers'});
+      dp.cotResult=r&&r.ok
+        ? 'Clear request sent. Confirm the points disappear on the receiver. Markers still broadcast by a TAK client can reappear; live contacts are excluded.'
+        : humanError((r&&(r.message||r.error))||'The receiver refused.');
+      dp.cotResultCls=r&&r.ok?'':'warn';
+    }catch(e){ dp.error=e; }
     render();
   });
+  // (d) Runtime bridge link: connect / disconnect / probe.
+  const rtAct=async fn=>{
+    if(state.vrxRuntimeBusy) return;
+    state.vrxRuntimeBusy=true; state.vrxRuntimeError=null; render();
+    try{ await fn(); }catch(e){ state.vrxRuntimeError=e; }
+    finally{ state.vrxRuntimeBusy=false; await reloadMaps(); render(); }
+  };
+  $('#rtConnect')?.addEventListener('click',()=>rtAct(async()=>{
+    await post('/api/vrx-runtime/connect',{}); await reloadVrxRuntime(); }));
+  $('#rtDisconnect')?.addEventListener('click',()=>rtAct(async()=>{
+    await post('/api/vrx-runtime/disconnect',{}); await reloadVrxRuntime(); }));
+  $('#rtProbe')?.addEventListener('click',()=>rtAct(async()=>{
+    state.vrxRuntime=await fetchJson('/api/vrx-runtime',true); }));
   const mb=$('#depManual');
   if(mb) mb.onclick=async()=>{
     dp.showManual=!dp.showManual; dp.error=null;
@@ -747,18 +809,56 @@ async function pollDeploy(){
   finally{ if(dp.polling===observation)dp.polling=false; }
 }
 
+async function reloadVrxRuntime(){
+  state.vrxRuntime=await fetchJson('/api/vrx-runtime',true);
+}
+
 /* ===========================================================================
-   Map storage (receiver-dependent)
+   Map storage + stored-map selection (receiver-dependent)
    =========================================================================== */
 function mapStoragePanel(){
   const st=state.mapStorage;
   if(st===null&&!state.mapStorageLoading){ state.mapStorageLoading=true; refreshMapStorage(); }
   if(!st) return '';
-  if(!st.reachable) return panel('MAP STORAGE',notice(st.reason||'Receiver storage is not reachable.','warn'));
   const gb=b=>b>=1073741824?(b/1073741824).toFixed(1)+' GB':(b/1048576).toFixed(0)+' MB';
   let b='';
   (st.stores||[]).forEach(x=>{ b+=kv(x.kind+(x.is_sd?'':' (built in)'),gb(x.free_bytes)+' free of '+gb(x.total_bytes),false); });
+  // (a) Select a map already stored on the receiver.
+  const dp=deployState(), selBusy=!!dp.job?.running;
+  const catalog=st.catalog;
+  if(catalog){
+    b+=`<h3>STORED ON THE RECEIVER</h3>`;
+    const rows=catalog.maps||[];
+    if(rows.length){
+      b+=`<table><thead><tr><th>MAP</th><th>PROJECTION</th><th></th></tr></thead><tbody>`
+        +rows.map(row=>`<tr><td class="row-name">${esc(row.package_name||row.active_map_name||row.name||row.path||row.id)}</td>`
+          +`<td><code>${esc(row.projection||'—')}</code></td>`
+          +`<td><button class="secondary" data-stored-map="${esc(row.id)}"${selBusy||!row.selectable?' disabled':''}>USE THIS MAP</button></td></tr>`).join('')
+        +`</tbody></table>`;
+      if(catalog.naming_pending) b+=notice('Identifying stored map names…');
+    } else {
+      b+=kv('Stored maps','No deployed maps found in receiver storage',false);
+    }
+  } else if(st.catalog_error){
+    b+=`<h3>STORED ON THE RECEIVER</h3>`+notice(humanError(st.catalog_error),'warn');
+  }
+  if(st.storage_sizes_reason&&!(st.stores||[]).length) b+=notice(st.storage_sizes_reason,'warn');
+  if(!st.reachable&&!catalog) return panel('MAP STORAGE',notice(st.reason||'Receiver storage is not reachable.','warn'));
   return panel('MAP STORAGE',b||notice('No storage reported.','warn'));
+}
+function bindStoredMapSelection(){
+  const dp=deployState(); const st=state.mapStorage;
+  $$('[data-stored-map]').forEach(button=>button.addEventListener('click',async()=>{
+    if(dp.job?.running)return;
+    const row=st?.catalog?.maps?.find(item=>item.id===button.dataset.storedMap);
+    if(!row?.selectable)return;
+    dp.error=null;
+    try{
+      dp.job=await post('/api/maps/select-stored',{id:row.id,token:row.token,
+        expected_target:st.catalog_expected_target});
+      render(); pollDeploy();
+    }catch(e){ dp.error=e; render(); }
+  }));
 }
 async function refreshMapStorage(){
   try{
@@ -767,7 +867,7 @@ async function refreshMapStorage(){
   }catch(error){ state.mapStorage={reachable:false,reason:'Storage could not be read.'}; }
   finally{
     state.mapStorageLoading=false;
-    if(state.view==='maps'){ const el=$('#mapStorageReadout'); if(el) el.innerHTML=mapStoragePanel(); }
+    if(state.view==='maps'){ const el=$('#mapStorageReadout'); if(el){ el.innerHTML=mapStoragePanel(); bindStoredMapSelection(); } }
   }
 }
 
@@ -889,7 +989,7 @@ function renderMaps(){
   }
   if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
   if(m.error) out+=notice(humanError(m.error),'error');
-  if(!hostOnly)out+=panel('MAPSTER SOFTWARE','<p>The Ascent Control host owns INSTALL / UPDATE / LOAD / SHOW-HIDE on a receiver. This standalone widget configures map datasets and RC zoom.</p><button class="secondary" id="mapsterEngineInstall">ABOUT MAPSTER SOFTWARE</button>');
+  if(!hostOnly)out+=panel('MAPSTER SOFTWARE','<p>The Ascent Control host owns INSTALL / UPDATE of the Mapster engine software on a receiver (the private, hash-pinned payload and the GlassesUI relaunch). Once a receiver carries it, this standalone widget LOADS and CLEARS map datasets, selects stored maps, reads status and drives RC zoom against the configured receiver.</p><button class="secondary" id="mapsterEngineInstall">ABOUT MAPSTER SOFTWARE</button>');
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
   out+=`<div class="toolbar" style="justify-content:flex-start"><div class="segmented segmented-3">`
     +modeBtn('packages','MAP BUILDER')+modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT')+`</div></div>`;
@@ -911,6 +1011,10 @@ function renderMaps(){
   if(!hostOnly&&!state.rcZoom && !state.rcZoomLoading){
     state.rcZoomLoading=true;
     reloadRcZoom().then(render).finally(()=>{state.rcZoomLoading=false;});
+  }
+  if(!hostOnly&&!state.vrxRuntime&&!state.vrxRuntimeLoading){
+    state.vrxRuntimeLoading=true;
+    reloadVrxRuntime().then(render).finally(()=>{state.vrxRuntimeLoading=false;});
   }
 }
 

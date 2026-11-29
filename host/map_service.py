@@ -29,6 +29,7 @@ import ipaddress
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import socket
@@ -50,6 +51,7 @@ import caddx_mgrs
 import mapster_storage
 import stored_map_names
 import caddx_rc_actions as rcact
+import caddx_vrx_runtime as vrxrt
 from map_rc_control import MapRcControl
 
 # --------------------------------------------------------------------------------------
@@ -101,10 +103,187 @@ class ReceiverRequired(Exception):
 
 def _receiver_required(what: str) -> ReceiverRequired:
     return ReceiverRequired(
-        f"{what} requires a connected Ascent receiver. The standalone Mapster "
-        "widget runs the map builder on this PC; deploying to a receiver, reading "
-        "its map state and aircraft RC control are performed by the Ascent Control "
-        "host.")
+        f"{what} requires a configured Ascent receiver. Start the Mapster widget "
+        "with --receiver <ip> (and the managed Service Mode SSH key for the "
+        "software/storage reads). With no receiver configured the widget runs the "
+        "map builder on this PC and prints the manual deploy steps.")
+
+
+# --------------------------------------------------------------------------------------
+# CONFIGURED RECEIVER  (the standalone equivalent of AC+'s selected device)
+#
+# AC+ picks the receiver through Service Mode and binds the socket to the interface
+# correlated to that physical unit by USB ContainerId. The standalone widget has no
+# ContainerId correlation layer, so the operator configures ONE receiver explicitly
+# (--receiver). Its map operations then run against that unit over the vendored
+# ascent_runtime_bridge client (caddx_vrx_runtime, TCP 50140) for dataset ops and,
+# when a Service Mode SSH key is given, over SSH for the receiver-software reads the
+# bridge does not carry (storage df/mount, the overlay show-flag). With nothing
+# configured every one of these fails closed with the honest RECEIVER_REQUIRED the
+# UI already shows -- never a faked success.
+#
+# Because there is no ContainerId correlation here, the local source address is the
+# one the OS would route to the configured receiver (resolved once, below). This is
+# the documented standalone trade-off vs AC+: the operator has named the single
+# receiver, so routing-based source selection is acceptable; AC+ keeps the stricter
+# per-unit correlation.
+# --------------------------------------------------------------------------------------
+
+
+class SSHTransport:
+    """Run a shell command on the receiver over SSH; return its stdout.
+
+    Mirrors the standalone Netrunner widget's transport: the managed Service Mode
+    Ed25519 key, BatchMode, and a non-zero ssh exit (255) reported as an OSError so
+    the handlers can fail honestly rather than mis-reading an unreachable receiver.
+    """
+
+    def __init__(self, host, *, user="root", port=22, key=None, ssh="ssh",
+                 connect_timeout=8):
+        self.host = host
+        self.user = user
+        self.port = int(port)
+        self.key = key
+        self.ssh = ssh
+        self.connect_timeout = connect_timeout
+
+    def run(self, command, timeout=30):
+        argv = [self.ssh, "-T",
+                "-o", "BatchMode=yes",
+                "-o", "StrictHostKeyChecking=accept-new",
+                "-o", "ConnectTimeout=%d" % self.connect_timeout,
+                "-p", str(self.port)]
+        if self.key:
+            argv += ["-i", self.key, "-o", "IdentitiesOnly=yes"]
+        argv += ["%s@%s" % (self.user, self.host), command]
+        try:
+            proc = subprocess.run(argv, input=b"", stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, timeout=timeout)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise OSError("Receiver transport failed: %s" % type(exc).__name__) from exc
+        if proc.returncode == 255:
+            raise OSError("Receiver is not reachable over SSH")
+        return {"stdout": proc.stdout.decode("utf-8", "replace"),
+                "stderr": proc.stderr.decode("utf-8", "replace"),
+                "rc": proc.returncode}
+
+
+class _SshSession:
+    """Thin owner of one SSH transport, matching the handlers' expectation."""
+
+    def __init__(self, transport):
+        self.transport = transport
+
+
+class ReceiverConfig:
+    """One configured receiver: bridge endpoint, correlated local address, and
+    (optionally) an SSH transport for the receiver-software reads."""
+
+    def __init__(self, host, *, vrx_port=vrxrt.DEFAULT_PORT, source_ip=None,
+                 ssh_user="root", ssh_port=22, ssh_key=None, ssh="ssh"):
+        self.host = host
+        self.vrx_port = int(vrx_port)
+        self.source_ip = source_ip or _resolve_source_ip(host, self.vrx_port)
+        self.ssh_key = ssh_key
+        self._ssh = SSHTransport(host, user=ssh_user, port=ssh_port, key=ssh_key, ssh=ssh)
+
+    def ssh_session(self):
+        # SSH is only used for the receiver-software reads (storage, overlay flag).
+        # Those need the managed key; without it, report honestly rather than
+        # prompting for a password that BatchMode will never supply.
+        if not self.ssh_key:
+            return None, ("No Service Mode SSH key is configured, so the receiver "
+                          "software state cannot be read. Map dataset operations "
+                          "still run over the widget runtime bridge.")
+        return _SshSession(self._ssh), None
+
+
+# The single configured receiver, and the adopted bridge adapter for it. Both are
+# None until configure_receiver() runs (the widget server does this at startup from
+# its --receiver arguments). The test server constructs the handler without calling
+# it, so the honest RECEIVER_REQUIRED path is the default.
+RECEIVER: "ReceiverConfig | None" = None
+_ACTIVE_ADAPTER = None
+_ADAPTER_LOCK = threading.RLock()
+
+
+def _resolve_source_ip(host: str, port: int) -> str | None:
+    """The local address the OS would use to reach the configured receiver.
+
+    Standalone has no USB ContainerId correlation, so this is routing-based: a
+    connectionless UDP socket reveals the chosen local interface without sending a
+    packet. Returns None if it cannot be determined, in which case the bridge
+    adapter refuses honestly with NO_CORRELATED_NETWORK_BINDING.
+    """
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((host, int(port)))
+            return s.getsockname()[0]
+        finally:
+            s.close()
+    except OSError:
+        return None
+
+
+def configure_receiver(host, *, vrx_port=vrxrt.DEFAULT_PORT, source_ip=None,
+                       ssh_user="root", ssh_port=22, ssh_key=None, ssh="ssh") -> None:
+    """Bind the widget to one receiver. host=None/'' leaves it unconfigured."""
+    global RECEIVER, _ACTIVE_ADAPTER
+    with _ADAPTER_LOCK:
+        _ACTIVE_ADAPTER = None
+        RECEIVER = (ReceiverConfig(host, vrx_port=vrx_port, source_ip=source_ip,
+                                   ssh_user=ssh_user, ssh_port=ssh_port,
+                                   ssh_key=ssh_key, ssh=ssh)
+                    if host else None)
+
+
+def _require_receiver() -> ReceiverConfig:
+    if RECEIVER is None:
+        raise _receiver_required("This operation")
+    return RECEIVER
+
+
+def _ssh_session():
+    """(_SshSession, None) when SSH is usable, else (None, why)."""
+    if RECEIVER is None:
+        return None, _receiver_required("Reading the receiver software state").message
+    return RECEIVER.ssh_session()
+
+
+def ensure_vrx_runtime():
+    """Return a usable bridge adapter for the configured receiver, adopting one if
+    needed. Proves the bridge answers (get_capabilities) before adopting it, so a
+    cached adapter always describes a reachable unit. Raises ReceiverRequired when
+    nothing is configured and VrxRuntimeError when the bridge will not answer."""
+    cfg = _require_receiver()
+    global _ACTIVE_ADAPTER
+    with _ADAPTER_LOCK:
+        live = _ACTIVE_ADAPTER
+        if (isinstance(live, vrxrt.VrxRuntimeAdapter)
+                and (live.host, live.port, live.source_ip)
+                == (cfg.host, cfg.vrx_port, cfg.source_ip)):
+            return live
+        if not cfg.source_ip:
+            raise vrxrt.VrxRuntimeError(
+                "NO_CORRELATED_NETWORK_BINDING",
+                "No local interface facing the configured receiver could be "
+                "resolved, so a socket to it might reach a different unit. Check "
+                "the receiver address and that this PC is on its network.",
+                {"host": cfg.host})
+        adapter = vrxrt.VrxRuntimeAdapter(cfg.host, cfg.vrx_port,
+                                          source_ip=cfg.source_ip, readiness_guard=None)
+        adapter.call("get_capabilities")       # prove it answers before adopting
+        _ACTIVE_ADAPTER = adapter
+        return adapter
+
+
+def _try_attach_runtime():
+    """Best-effort adopt, for the passive reads. Never raises."""
+    try:
+        ensure_vrx_runtime()
+    except (vrxrt.VrxRuntimeError, ReceiverRequired, OSError):
+        pass
 
 
 def maps_dir() -> Path:
@@ -133,9 +312,17 @@ def maps_sources(refresh: bool = False) -> dict:
 
 
 def network_adapters() -> dict:
-    """Standalone has no RNDIS/ContainerId correlation layer. The deploy PLAN
-    can still be produced; it just prints <PC-IP> where the host would have
-    resolved the interface facing the unit."""
+    """Standalone has no RNDIS/ContainerId correlation layer. When a receiver is
+    configured, the one interface facing it (resolved by routing) is surfaced so the
+    deploy plan and one-button deploy serve the package from the right address; with
+    nothing configured the plan still prints and names <PC-IP>."""
+    if RECEIVER is not None and RECEIVER.source_ip:
+        return {"ok": True,
+                "adapters": [{"name": "configured-receiver-link", "ready": True,
+                              "addresses": [{"ip": RECEIVER.source_ip}]}],
+                "note": ("The serving interface is the one routing to the configured "
+                         "receiver. Standalone has no USB ContainerId correlation; AC+ "
+                         "keeps the stricter per-unit binding.")}
     return {"ok": True, "adapters": [],
             "note": "Interface correlation is performed by the Ascent Control host."}
 
@@ -605,8 +792,12 @@ def cot_state(_body: dict | None = None) -> dict:
 
 
 def cot_receiver_state(_body: dict | None = None) -> dict:
-    """Receiver-side CoT status needs a connected receiver runtime."""
-    raise _receiver_required("Reading receiver-side CoT status")
+    """Passive read of the receiver's CoT status from an existing bridge adapter.
+
+    Never establishes a connection and never reasserts anything: before the first
+    map operation this reports NOT CONNECTED rather than reaching out, so merely
+    looking at the page opens no socket to the aircraft."""
+    return {"ok": True, "vrx": maps_vrx_status()}
 
 
 def local_ipv4_interfaces() -> list:
@@ -908,14 +1099,78 @@ def maps_overlays() -> list[dict]:
     return out
 
 
-def _browse_unavailable(_body=None) -> dict:
-    return {"ok": False, "error": "BROWSE_UNAVAILABLE",
-            "message": "A native file chooser is not available in the standalone "
-                       "widget. Type the path to the file instead."}
+# Native OpenFileDialog, lifted from the AC+ firmware lane (dev_harness.firmware_browse).
+# A WebView <input type=file> hands the page file CONTENT and never a path, and the
+# importer needs a path it can open and stream -- so a real native dialog is used on
+# Windows, and elsewhere the UI falls back to a typed path.
+_BROWSE_PS = r"""
+Add-Type -AssemblyName System.Windows.Forms | Out-Null
+$d = New-Object System.Windows.Forms.OpenFileDialog
+$d.Title = '__TITLE__'
+$d.Filter = '__FILTER__'
+$d.FilterIndex = 1
+$d.RestoreDirectory = $true
+$d.Multiselect = $false
+if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [pscustomobject]@{ ok = $true; path = $d.FileName } | ConvertTo-Json -Compress
+} else {
+  [pscustomobject]@{ ok = $false; path = '' } | ConvertTo-Json -Compress
+}
+"""
 
 
-maps_import_browse = _browse_unavailable
-maps_import_overlay_browse = _browse_unavailable
+def _native_browse(title: str, file_filter: str) -> dict:
+    """A real native OpenFileDialog on Windows; a typed-path fallback elsewhere.
+
+    TITLE AND FILTER ARE INTERPOLATED INTO POWERSHELL, so they are refused unless
+    they are plain. They are internal constants today and never operator input; the
+    guard keeps that true if a caller is ever added carelessly.
+    """
+    for part in (title, file_filter):
+        if any(ch in part for ch in ("'", "\n", "\r", "`", "$")):
+            return {"ok": False, "error": "BROWSE_FAILED",
+                    "message": "the file dialog wording must be plain text"}
+    if platform.system().lower() != "windows":
+        return {"ok": False, "error": "BROWSE_UNAVAILABLE",
+                "message": ("A native file chooser requires Windows; type or paste "
+                            "the path to the file instead.")}
+    # STA is required for a Windows Forms dialog, and the dialog is modal for as long
+    # as the operator leaves it open -- so this call gets no timeout of its own.
+    try:
+        cp = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command",
+             _BROWSE_PS.replace("__TITLE__", title).replace("__FILTER__", file_filter)],
+            capture_output=True, text=True)
+    except OSError as e:
+        return {"ok": False, "error": "BROWSE_FAILED",
+                "message": sanitize_error(f"the file dialog could not be opened: {type(e).__name__}")}
+    if cp.returncode != 0:
+        return {"ok": False, "error": "BROWSE_FAILED",
+                "message": sanitize_error((cp.stderr or cp.stdout or
+                                           "the file dialog could not be opened").strip())}
+    raw = (cp.stdout or "").strip()
+    if not raw:
+        return {"ok": True, "cancelled": True}
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return {"ok": False, "error": "BROWSE_FAILED",
+                "message": "the file dialog returned no usable result"}
+    if not obj.get("ok") or not obj.get("path"):
+        return {"ok": True, "cancelled": True}
+    return {"ok": True, "cancelled": False, "path": str(obj["path"])}
+
+
+def maps_import_browse(_body: dict | None = None) -> dict:
+    """Native file picker for a .sqlite tile store to import."""
+    return _native_browse("Select a map tile store (.sqlite)",
+                          "map tile store (*.sqlite)|*.sqlite|All files (*.*)|*.*")
+
+
+def maps_import_overlay_browse(_body: dict | None = None) -> dict:
+    """Native file picker for a .kmz/.kml overlay/GRG."""
+    return _native_browse("Select a KMZ/KML overlay",
+                          "KMZ/KML overlay (*.kmz;*.kml)|*.kmz;*.kml|All files (*.*)|*.*")
 
 
 def maps_import(body: dict | None = None) -> dict:
@@ -1071,11 +1326,64 @@ def _optional(label: str, fn):
                 "detail": sanitize_error(f"{type(e).__name__}: {e}")}
 
 
+def _overlay_liveness(rt) -> dict:
+    """Is the overlay SHIM alive -- which is not the same as the engine running.
+
+    The engine publishing frames and anything appearing on screen are two different
+    facts; the shim is what blits frames into the GlassesUI window. Reads the
+    bridge's `runtime_reporting`, which it derives from the shim's own (freshness-
+    checked) status file. Never raises: this decorates a status line.
+    """
+    try:
+        doc = rt.call("get_capabilities")
+    except Exception as e:  # noqa: BLE001
+        return {"live": False, "reason": "the VRX runtime did not answer",
+                "detail": sanitize_error(f"{type(e).__name__}")}
+    live = doc.get("runtime_reporting")
+    if not isinstance(live, bool):
+        return {"live": False,
+                "reason": "the VRX runtime did not report overlay liveness"}
+    return {"live": live,
+            "menu_aware": bool(doc.get("supports_menu_aware_overlay")),
+            "reason": None if live else
+                      ("the overlay is not reporting: either it is not loaded into "
+                       "GlassesUI, or its status is too old to trust")}
+
+
 def maps_vrx_status() -> dict:
-    """No runtime adapter in standalone: honest NOT CONNECTED."""
-    return {"connected": False, "widget_active": False, "map": None,
-            "reason": ("The standalone Mapster widget has no receiver runtime. "
-                       "Receiver map state is read by the Ascent Control host.")}
+    """What the receiver is drawing, read PASSIVELY from an existing bridge adapter.
+
+    Never establishes a connection -- an inspection page must not open a socket to
+    the aircraft just by being looked at. Before the first map operation this reports
+    NOT CONNECTED; the explicit reads/deploys connect on demand. With no receiver
+    configured at all it says so honestly.
+    """
+    if RECEIVER is None:
+        return {"connected": False, "widget_active": False, "map": None,
+                "reason": ("No receiver is configured. Start the widget with "
+                           "--receiver <ip> to read and deploy to a receiver.")}
+    rt = _ACTIVE_ADAPTER
+    if not isinstance(rt, vrxrt.VrxRuntimeAdapter):
+        return {"connected": False, "widget_active": False, "map": None,
+                "reason": "Not connected to the receiver yet. Deploying connects."}
+    try:
+        st = rt.get_map_status() or {}
+    except Exception as e:  # noqa: BLE001
+        return {"connected": False, "widget_active": False, "map": None,
+                "reason": sanitize_error(f"{type(e).__name__}")}
+    overlay = _overlay_liveness(rt)
+    return {"connected": True,
+            "widget_active": st.get("renderer") == "ACTIVE" and overlay["live"],
+            "engine_publishing": st.get("renderer") == "ACTIVE",
+            "overlay": overlay,
+            "renderer": st.get("renderer"),
+            "cot": st.get("cot"),
+            "map": st.get("active_map_name") or None,
+            "map_path": st.get("active_map_path") or None,
+            "projection": st.get("active_projection"),
+            "zoom_min": st.get("min_zoom"), "zoom_max": st.get("max_zoom"),
+            "generation": st.get("dataset_generation"),
+            "map_file_missing": st.get("map_file_missing") is True}
 
 
 def maps_document(*, host_only=False) -> dict:
@@ -1107,13 +1415,98 @@ def maps_document(*, host_only=False) -> dict:
     }
 
 
+def _receiver_target() -> dict:
+    """A stable identity for the configured receiver, used as the stored-map
+    catalog's expected_target so a receiver that changes between a catalog read and
+    a stored-map selection is refused rather than silently acted on."""
+    if RECEIVER is None:
+        return {}
+    return {"host": RECEIVER.host, "vrx_port": RECEIVER.vrx_port,
+            "source_ip": RECEIVER.source_ip}
+
+
 def map_storage_document(_body: dict | None = None) -> dict:
-    """Receiver storage is read FROM the receiver, which standalone cannot reach."""
-    return {"schema": "ascent.map_storage.v1", "reachable": False,
-            "reason": ("The standalone Mapster widget has no receiver connection, so "
-                       "receiver storage cannot be read. This is read by the Ascent "
-                       "Control host."),
-            "stores": [], "destination": "/opt/ascent/maps", "destination_is_sd": False}
+    """Where map packages can go on the configured receiver, read FROM it.
+
+    Two independent reads: the storage sizes (df/mount over SSH, needs the Service
+    Mode key) and the stored-map catalog (list_maps over the widget runtime bridge).
+    Each degrades on its own -- a missing SSH key leaves the catalog readable, and an
+    unreachable bridge leaves the sizes readable. With no receiver configured it is
+    honestly unreachable.
+    """
+    doc = {"schema": "ascent.map_storage.v1", "reachable": False, "reason": None,
+           "stores": [], "destination": "/opt/ascent/maps", "destination_is_sd": False}
+    if RECEIVER is None:
+        doc["reason"] = ("No receiver is configured, so receiver storage cannot be "
+                         "read. Start the widget with --receiver <ip>.")
+        return doc
+
+    # Storage sizes over SSH (optional; needs the managed key).
+    session, why = _ssh_session()
+    if session is None:
+        doc["storage_sizes_reason"] = why
+    else:
+        try:
+            r = session.transport.run(
+                "for m in / %s; do "
+                "  if [ -d \"$m\" ]; then "
+                "    df -k \"$m\" 2>/dev/null | tail -1 | "
+                "      awk -v m=\"$m\" '{print m\" \"$2\" \"$4}'; "
+                "  fi; done; "
+                "echo '--mount--'; mount | grep -c '%s' "
+                % (mapster_storage.SD_MOUNT, mapster_storage.SD_MOUNT), timeout=8)
+            doc["reachable"] = True
+            mounted = False
+            for line in (r.get("stdout") or "").splitlines():
+                parts = line.split()
+                if line.strip().isdigit():
+                    mounted = int(line.strip()) > 0
+                    continue
+                if len(parts) != 3 or not parts[1].isdigit():
+                    continue
+                path, total_k, free_k = parts[0], int(parts[1]), int(parts[2])
+                is_sd = path == mapster_storage.SD_MOUNT
+                doc["stores"].append({
+                    "path": path,
+                    "kind": "SD card" if is_sd else "Internal storage",
+                    "total_bytes": total_k * 1024, "free_bytes": free_k * 1024,
+                    "is_sd": is_sd})
+            doc["sd_present"] = mounted and any(x["is_sd"] for x in doc["stores"])
+        except OSError as e:
+            doc["storage_sizes_reason"] = sanitize_error(str(e))
+
+    # Stored-map catalog over the bridge (for the RECEIVER MAP "use a stored map"
+    # control). Decorated with local package names by the vendored enricher.
+    target = _receiver_target()
+    try:
+        adapter = ensure_vrx_runtime()
+        catalog = adapter.list_maps()
+        if catalog.get("catalog_schema") != 1 or not isinstance(catalog.get("maps"), list):
+            raise vrxrt.VrxRuntimeError("MAP_CATALOG_UNAVAILABLE",
+                                        "the receiver returned an unreadable map catalog")
+        if target != _receiver_target():
+            raise vrxrt.VrxRuntimeError("DEVICE_CHANGED",
+                                        "the configured receiver changed during the read")
+        doc["reachable"] = True
+        if isinstance(catalog.get("stores"), list) and catalog["stores"]:
+            doc["stores"] = catalog["stores"]
+            doc["sd_present"] = any(s.get("is_sd") is True for s in doc["stores"])
+        # The catalog is passed through as the bridge reports it (id / token / path /
+        # projection / selectable / bytes). AC+ additionally matches each device
+        # digest back to a local package name over a streamed receiver read; that
+        # enrichment is host-side and not reproduced here, so a stored row is named
+        # by what the receiver carries.
+        doc["catalog"] = catalog
+        doc["catalog_expected_target"] = target
+    except ReceiverRequired as e:
+        doc["catalog_error"] = e.message
+    except (vrxrt.VrxRuntimeError, OSError) as e:
+        doc["catalog_error"] = sanitize_error(str(e))
+
+    if not doc["reachable"] and doc["reason"] is None:
+        doc["reason"] = doc.get("catalog_error") or doc.get("storage_sizes_reason") \
+            or "The receiver could not be reached."
+    return doc
 
 
 def _rect_from(body: dict):
@@ -1224,75 +1617,412 @@ def maps_delete(body: dict) -> dict:
 
 
 # --------------------------------------------------------------------------------------
-# RECEIVER-REQUIRED HANDLERS
+# RECEIVER DEPLOY  (wired to the configured receiver over the runtime bridge)
 #
 # One-button deploy, stored-map selection, clearing, the overlay override, the VRX
-# map-status read and the clear-CoT command all drive a connected receiver runtime
-# that the standalone widget does not have. They fail closed with RECEIVER_REQUIRED
-# rather than pretending.
+# map-status read and the clear-CoT command drive the configured receiver over the
+# vendored ascent_runtime_bridge client (and SSH for the overlay flag). The
+# orchestration mirrors the AC+ backend (dev_harness MapDeploy._deploy) minus the
+# host's readiness guard and Service-Mode selection, which the standalone replaces
+# with one explicitly configured receiver. With nothing configured every entry point
+# fails closed with the honest RECEIVER_REQUIRED, never a faked success.
+#
+# ENGINE/SOFTWARE INSTALL BOUNDARY. This deploys map DATASETS to a receiver whose
+# Mapster engine, runtime bridge and overlay are ALREADY installed (the bridge must
+# be listening on its port). Installing that software is the AC+ host's Widget
+# Manager lifecycle: it needs the private, hash-pinned engine payload (not in this
+# repo), the guarded install/rollback (receiver/install-max.sh is a deliberate
+# skeleton) and the GlassesUI relaunch. That boundary is documented rather than
+# half-wired -- see docs/mapster-widget.md and receiver/install-max.sh.
 # --------------------------------------------------------------------------------------
 
-def _idle_deploy_state() -> dict:
-    return {"ok": True, "running": False, "stage": None, "stages": [],
-            "package": None, "started_at": None, "finished_at": None,
-            "deployed": False, "error": None, "result": None,
-            "map_server_running": MAP_SERVER.running,
-            "map_server_port": MAP_SERVER.state().get("map_server_port"),
-            "map_server_root": str(maps_dir()), "last_server_error": None,
-            "note": ("One-button deploy to a receiver is performed by the Ascent "
-                     "Control host. Use MANUAL STEPS for the shell procedure.")}
+DEPLOY_STAGES = ("validating", "starting map server", "serving", "transferring",
+                 "verifying", "activating", "renderer active")
+
+
+def _same_package(target, name) -> bool:
+    if not target or not name:
+        return False
+    try:
+        return Path(str(target)).stem == Path(str(name)).stem
+    except (TypeError, ValueError):
+        return False
+
+
+class MapDeploy:
+    """One package deployment, end to end, on a background thread.
+
+    Lifted from dev_harness.MapDeploy and reduced to the standalone's one configured
+    receiver: ensure_vrx_runtime() establishes the bridge, the package server binds
+    to the correlated local address, and install_map/wait_for_map prove the receiver
+    is actually drawing the map before reporting success.
+    """
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._thread = None
+        self._state = self._idle()
+
+    @staticmethod
+    def _idle() -> dict:
+        return {"ok": True, "running": False, "stage": None, "stages": list(DEPLOY_STAGES),
+                "package": None, "started_at": None, "finished_at": None,
+                "deployed": False, "error": None, "result": None,
+                "map_server_running": False, "map_server_port": None,
+                "map_server_root": None, "last_server_error": None}
+
+    @property
+    def running(self) -> bool:
+        t = self._thread
+        return bool(t and t.is_alive())
+
+    def start(self, body: dict) -> dict:
+        with self._lock:
+            if self.running:
+                raise maptiles.MapTileError(
+                    "DEPLOY_IN_PROGRESS",
+                    f"already deploying {self._state.get('package')!r}")
+            name = str((body or {}).get("name") or "").strip()
+            if not name:
+                raise maptiles.MapTileError("NAME_REQUIRED", "name the package to deploy")
+            self._state = self._idle()
+            if (body or {}).get("stored_map") is not None:
+                self._state["stages"] = ["validating", "selecting stored map",
+                                         "activating", "renderer active"]
+            self._state.update({"running": True, "stage": self._state["stages"][0],
+                                "package": name, "started_at": utc_now()})
+            self._thread = threading.Thread(target=self._run, name="map-deploy",
+                                            args=(dict(body or {}), name), daemon=True)
+            self._thread.start()
+        return self.state()
+
+    def _stage(self, stage: str, **extra) -> None:
+        with self._lock:
+            self._state["stage"] = stage
+            self._state.update(extra)
+
+    def _server_fields(self) -> dict:
+        st = MAP_SERVER.state()
+        return {k: st.get(k) for k in ("map_server_running", "map_server_port",
+                                       "map_server_root", "last_server_error")}
+
+    def _run(self, body: dict, name: str) -> None:
+        try:
+            result = self._deploy(body, name)
+            with self._lock:
+                self._state["result"] = result
+                self._state["deployed"] = True
+                self._state["stage"] = self._state["stages"][-1]
+        except (maptiles.MapTileError, vrxrt.VrxRuntimeError, ReceiverRequired) as e:
+            self._fail(getattr(e, "code", "DEPLOY_FAILED"), str(e),
+                       getattr(e, "evidence", {}))
+        except Exception as e:  # noqa: BLE001
+            self._fail("DEPLOY_FAILED", f"{type(e).__name__}: {e}", {})
+        finally:
+            with self._lock:
+                self._state["running"] = False
+                self._state["finished_at"] = utc_now()
+                self._state.update(self._server_fields())
+
+    def _fail(self, code: str, message: str, evidence: dict) -> None:
+        with self._lock:
+            self._state["error"] = {"code": code, "message": sanitize_error(message),
+                                    "evidence": evidence or {},
+                                    "stage": self._state.get("stage")}
+
+    def _deploy(self, body: dict, name: str) -> dict:
+        if body.get("stored_map") is not None:
+            return self._select_stored(body)
+
+        # 1 -- validating, before anything leaves this PC.
+        build = MAP_BUILD.state()
+        if build.get("running") and _same_package(build.get("target"), name):
+            raise maptiles.MapTileError(
+                "PACKAGE_STILL_BUILDING",
+                f"{name} is still being built. Wait for the build to finish, then deploy.",
+                {"target": build.get("target"), "stored": build.get("stored")})
+
+        rt = ensure_vrx_runtime()
+        path = map_package_path(name)
+        size_check = getattr(rt, "validate_map_package_size", None)
+        if size_check is not None:
+            size_check(path.stat().st_size)
+        verify = maptiles.verify_package(path,
+                                         sample_limit=int(body.get("sample_limit") or 0))
+        if not verify.get("ok"):
+            raise maptiles.MapTileError(
+                "PACKAGE_UNVERIFIED", "the package did not verify, so it was not sent",
+                {"problems": verify.get("problems"), "verify": verify})
+        meta = verify.get("metadata") or {}
+        projection = maptiles.package_projection(meta)   # raises on unknown
+        digest = verify["sha256"]
+
+        # 2 -- starting map server, bound to the address the unit will fetch from.
+        host = str(body.get("host_ip") or "").strip() or _host_facing_unit()
+        if not host:
+            raise maptiles.MapTileError(
+                "NO_HOST_ADDRESS",
+                "no local address faces the unit, so it has nothing to fetch from")
+        self._stage(DEPLOY_STAGES[1])
+        srv = MAP_SERVER.start(port=int(body.get("port") or MAP_SERVER_DEFAULT_PORT),
+                               bind=host)
+        port = srv["map_server_port"]
+        self._stage(DEPLOY_STAGES[2], **self._server_fields())
+
+        before = rt.get_map_status()
+        generation = before.get("dataset_generation")
+        if not isinstance(generation, int):
+            generation = -1
+
+        # 3/4 -- transferring + verifying, inside install_map (the unit pulls, hashes).
+        self._stage(DEPLOY_STAGES[3])
+        centre = _centre(meta)
+        installed = rt.install_map(host=host, port=int(port), package=path.name,
+                                   sha256=digest, projection=projection, name=name,
+                                   tile_count=int(verify.get("tiles") or 0),
+                                   package_bytes=path.stat().st_size, **centre)
+        self._stage(DEPLOY_STAGES[4])
+
+        # 5 -- activating. A verified transfer is NOT the map drawing.
+        self._stage(DEPLOY_STAGES[5])
+        status = rt.wait_for_map(name=name, projection=projection,
+                                 since_generation=generation,
+                                 timeout=float(body.get("timeout") or 150.0))
+        return {"name": name, "projection": projection, "sha256": digest,
+                "bytes": path.stat().st_size, "tiles": verify.get("tiles"),
+                "zoom_min": verify.get("zoom_min"), "zoom_max": verify.get("zoom_max"),
+                "slot": installed.get("installed_path"), "install": installed,
+                "renderer": status.get("renderer"),
+                "dataset_generation": status.get("dataset_generation"),
+                "status": status,
+                "served_from": f"http://{host}:{port}/{path.name}"}
+
+    def _select_stored(self, body: dict) -> dict:
+        expected = body.get("expected_target")
+        if expected != _receiver_target():
+            raise maptiles.MapTileError("DEVICE_CHANGED",
+                                        "Refresh stored maps for the configured receiver.")
+        rt = ensure_vrx_runtime()
+        before = rt.get_map_status()
+        generation = before.get("dataset_generation")
+        failures = before.get("dataset_failures")
+        if (isinstance(generation, bool) or not isinstance(generation, int)
+                or isinstance(failures, bool) or not isinstance(failures, int)):
+            raise maptiles.MapTileError("MAP_STATUS_UNKNOWN",
+                                        "the current renderer generation could not be read")
+        chosen = body["stored_map"]
+        rows = rt.list_maps().get("maps") or []
+        row = next((r for r in rows if r.get("id") == chosen.get("id")
+                    and r.get("token") == chosen.get("token")), None)
+        if not row or row.get("selectable") is not True:
+            raise maptiles.MapTileError(
+                "MAP_CHANGED_OR_UNREADABLE",
+                "Refresh stored maps; the selected package changed or is unreadable.")
+        if (before.get("active_map_path") == row["path"] and before.get("renderer") == "ACTIVE"
+                and before.get("active_projection") == row["projection"]
+                and not before.get("map_file_missing") and not before.get("last_dataset_error")):
+            return {"source": "stored", "name": before.get("active_map_name"),
+                    "status": before, "slot": row["path"], "already_active": True}
+        self._stage("selecting stored map")
+        selected = rt.select_map(map_id=chosen["id"], token=chosen["token"])
+        self._stage("activating")
+        status = rt.wait_for_map(name=selected["name"], projection=selected["projection"],
+                                 since_generation=generation, since_failures=failures,
+                                 timeout=60.0)
+        if status.get("active_map_path") != row["path"] or status.get("map_file_missing"):
+            raise maptiles.MapTileError("MAP_ACTIVATION_MISMATCH",
+                                        "the renderer did not confirm the selected stored map path")
+        return {"source": "stored", "name": selected["name"],
+                "projection": selected["projection"], "slot": row["path"],
+                "status": status, "renderer": status.get("renderer")}
+
+    def state(self) -> dict:
+        with self._lock:
+            st = dict(self._state, running=self.running)
+        if not st.get("map_server_root"):
+            st.update(self._server_fields())
+        return st
+
+
+def _centre(meta: dict) -> dict:
+    lat, lon = meta.get("centre_lat"), meta.get("centre_lon")
+    if lat is None or lon is None:
+        return {}
+    return {"centre_lat": str(lat), "centre_lon": str(lon)}
+
+
+def _host_facing_unit() -> str:
+    for a in (network_adapters().get("adapters") or []):
+        if not a.get("ready"):
+            continue
+        for addr in a.get("addresses") or []:
+            if addr.get("ip"):
+                return addr["ip"]
+    return ""
+
+
+MAP_DEPLOY = MapDeploy()
 
 
 def map_deploy_state(_body: dict | None = None) -> dict:
-    return _idle_deploy_state()
+    # Before anything is configured the state is idle; the honest reason surfaces on
+    # the action, not on a passive state read.
+    return MAP_DEPLOY.state()
 
 
-def map_deploy(_body: dict | None = None) -> dict:
-    raise _receiver_required("Deploying a map package to a receiver")
+def map_deploy(body: dict | None = None) -> dict:
+    """Deploy a built package to the configured receiver (async; poll the state)."""
+    _require_receiver()
+    return MAP_DEPLOY.start(body or {})
 
 
-def map_select_stored(_body: dict | None = None) -> dict:
-    raise _receiver_required("Selecting a map already stored on a receiver")
+def map_select_stored(body: dict | None = None) -> dict:
+    """Activate a map already stored on the receiver, by catalog id + token."""
+    body = body or {}
+    _require_receiver()
+    if not isinstance(body.get("expected_target"), dict) or not body["expected_target"]:
+        raise maptiles.MapTileError("DEVICE_CHANGED",
+                                    "Refresh stored maps for the configured receiver.")
+    if body.get("id") not in {"0", "1", "2", "3"} or not isinstance(body.get("token"), str):
+        raise maptiles.MapTileError("MAP_SELECTION_INVALID",
+                                    "Choose a map from the receiver catalog.")
+    return MAP_DEPLOY.start({"name": "Stored map",
+                             "stored_map": {"id": body["id"], "token": body["token"]},
+                             "expected_target": body["expected_target"]})
 
 
-def map_deploy_resume(_body: dict | None = None) -> dict:
-    raise _receiver_required("Resuming a receiver deployment")
+def map_deploy_resume(body: dict | None = None) -> dict:
+    """Re-run the deploy of the named (or last-attempted) package.
+
+    The standalone has no Service-Mode interruption to resume across, so RESUME is a
+    fresh deploy of the same package rather than continuing a suspended one. It is
+    wired so the UI control behaves, and it fails closed without a receiver.
+    """
+    body = body or {}
+    _require_receiver()
+    name = str(body.get("name") or (MAP_DEPLOY.state().get("package") or "")).strip()
+    if not name:
+        raise maptiles.MapTileError("NAME_REQUIRED", "name the package to deploy")
+    return MAP_DEPLOY.start({**body, "name": name})
 
 
-def map_clear(_body: dict | None = None) -> dict:
-    raise _receiver_required("Clearing the receiver's map")
+def map_clear(body: dict | None = None) -> dict:
+    """Clear the active map, or remove it from the unit entirely."""
+    delete = bool((body or {}).get("delete_files"))
+    rt = ensure_vrx_runtime()
+    result = rt.clear_map(delete_files=delete)
+    return {"ok": True, "deleted_files": bool(result.get("files_removed")),
+            "files_removed": result.get("files_removed", 0),
+            "mode": "remove" if delete else "clear",
+            "note": result.get("note"), "vrx": maps_vrx_status()}
+
+
+ASCENT_ROOT = os.environ.get("MAPSTER_ASCENT_ROOT", "/opt/ascent")
+START_SCRIPT = "bin/ascent-start.sh"
 
 
 def map_show_overlay(_body: dict | None = None) -> dict:
-    raise _receiver_required("Bringing up the receiver map overlay")
+    """Bring the map overlay up now, by setting the on-device show flag and running
+    the installed start script. Needs the Service Mode SSH key; honest error without
+    it. This touches only the overlay show-flag -- it does not install software."""
+    session, why = _ssh_session()
+    if session is None:
+        return {"ok": False, "error": "RECEIVER_UNREACHABLE", "message": why}
+    try:
+        session.transport.run(
+            "mkdir -p %s/var && touch %s/var/show_map" % (ASCENT_ROOT, ASCENT_ROOT),
+            timeout=30)
+        overlay = session.transport.run(
+            "%s/%s >/dev/null 2>&1; sleep 6; "
+            "p=$(pidof GlassesUI | cut -d' ' -f1); "
+            "if [ -n \"$p\" ] && grep -q ascent_frame_overlay /proc/$p/maps "
+            "2>/dev/null; then echo OVERLAY_ON; else echo OVERLAY_OFF; fi"
+            % (ASCENT_ROOT, START_SCRIPT), timeout=180)
+    except OSError as e:
+        return {"ok": False, "error": "RECEIVER_UNREACHABLE",
+                "message": sanitize_error(str(e))}
+    on = "OVERLAY_ON" in (overlay.get("stdout") or "")
+    return {"ok": on, "vrx": maps_vrx_status(),
+            "message": "The overlay is on screen." if on else
+                       ("The override flag was set but the overlay did not attach; "
+                        "GlassesUI may not have restarted cleanly.")}
 
 
 def map_vrx_status_read(_body: dict | None = None) -> dict:
-    raise _receiver_required("Reading the receiver's map status")
+    """Explicit status read: establish the connection if needed, then report.
+
+    maps_vrx_status() is passive; this is the version the operator asked for, so
+    connecting is what they asked for."""
+    ensure_vrx_runtime()
+    return {"ok": True, "vrx": maps_vrx_status()}
 
 
-def maps_clear_cot(_body: dict | None = None) -> dict:
-    raise _receiver_required("Clearing dropped CoT points on a receiver")
+def maps_clear_cot(body: dict | None = None) -> dict:
+    """Drop the CoT objects the receiver is holding (markers by default)."""
+    scope = str((body or {}).get("scope") or "markers")
+    if scope not in ("markers", "contacts", "all"):
+        return {"ok": False, "error": "SCOPE_INVALID",
+                "message": "scope must be markers, contacts or all"}
+    _try_attach_runtime()
+    adapter = _ACTIVE_ADAPTER
+    if not isinstance(adapter, vrxrt.VrxRuntimeAdapter):
+        return {"ok": False, "error": "NO_RUNTIME_ADAPTER",
+                "message": ("The receiver's widget service is not connected, so "
+                            "nothing can be cleared on it.")}
+    try:
+        reply = adapter.call("clear_cot", scope=scope)
+    except (vrxrt.VrxRuntimeError, OSError) as e:
+        return {"ok": False, "error": "CLEAR_FAILED", "message": sanitize_error(str(e))}
+    return {"ok": True, "scope": scope, "reply": reply,
+            "note": ("The clear request was sent. The engine claims it on its next "
+                     "tick; this reply does not establish consumption or a displayed "
+                     "change. Repeated TAK broadcasts can recreate markers; live "
+                     "contacts are excluded from markers scope.")}
 
 
 # --------------------------------------------------------------------------------------
-# VRX RUNTIME  (AC+ host hand-off; not vendored)
+# VRX RUNTIME  (the runtime-bridge link to the configured receiver)
+#
+# The connect/disconnect/probe diagnostic for the ascent_runtime_bridge link. This is
+# the SAME bridge the deploy path uses, so a green probe here means the same thing it
+# means there. The Widget Layout / display-profile editor is NOT part of this widget;
+# that stays the AC+ host hand-off (the WIDGET LAYOUT tab keeps its notice).
 # --------------------------------------------------------------------------------------
 
 def vrx_runtime_document(_body: dict | None = None) -> dict:
-    return {"ok": True, "connected": False, "adapter": "none",
-            "schema": "ascent.vrx_runtime.v1",
-            "reason": ("The VRX runtime adapter is part of the Ascent Control host and "
-                       "is not vendored into the standalone Mapster widget.")}
+    if RECEIVER is None:
+        return {"ok": True, "connected": False, "adapter": "none",
+                "schema": "ascent.vrx_runtime.v1", "default_port": vrxrt.DEFAULT_PORT,
+                "reason": ("No receiver is configured. Start the widget with "
+                           "--receiver <ip> to use the runtime bridge.")}
+    cfg = RECEIVER
+    probe = vrxrt.probe(cfg.host, cfg.vrx_port, source_ip=cfg.source_ip)
+    connected = isinstance(_ACTIVE_ADAPTER, vrxrt.VrxRuntimeAdapter)
+    return {"ok": True, "operation_id": "vrx_runtime", "schema": "ascent.vrx_runtime.v1",
+            "probe": probe, "connected": connected,
+            "adapter": _ACTIVE_ADAPTER.name if connected else "none",
+            "binding": {"source_ip": cfg.source_ip} if cfg.source_ip else None,
+            "default_port": vrxrt.DEFAULT_PORT, "captured_at": utc_now()}
 
 
 def vrx_runtime_connect(_body: dict | None = None) -> dict:
-    raise _receiver_required("Connecting to the VRX runtime")
+    """Establish the bridge link explicitly (a diagnostic; operations connect on
+    demand). Fails closed with RECEIVER_REQUIRED when nothing is configured."""
+    adapter = ensure_vrx_runtime()
+    caps = adapter.call("get_capabilities")
+    return {"ok": True, "connected": True, "adapter": adapter.name,
+            "version": caps.get("version"), "runtime": vrx_runtime_document()}
 
 
 def vrx_runtime_disconnect(_body: dict | None = None) -> dict:
-    return {"ok": True, "connected": False,
-            "note": "No standalone VRX runtime adapter to disconnect."}
+    """Release the adopted adapter on this host. Nothing is sent to the unit; the
+    bridge process on the receiver is untouched."""
+    global _ACTIVE_ADAPTER
+    with _ADAPTER_LOCK:
+        _ACTIVE_ADAPTER = None
+    return {"ok": True, "connected": False, "adapter": "none",
+            "note": ("The adapter was released on this host. The bridge process on "
+                     "the unit is untouched and still running.")}
 
 
 # --------------------------------------------------------------------------------------

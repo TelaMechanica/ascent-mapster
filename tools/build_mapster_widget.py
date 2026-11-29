@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # definitions are picked up without editing this list.
 FILES = (
     'host/caddx_cot.py',
+    'host/caddx_display_profiles.py',
     'host/caddx_kmz.py',
     'host/caddx_map_composite.py',
     'host/caddx_map_feed.py',
@@ -31,6 +32,7 @@ FILES = (
     'host/caddx_rc_actions.py',
     'host/caddx_tile_image.py',
     'host/caddx_vrx_runtime.py',
+    'host/caddx_widget_config.py',
     'host/map_rc_control.py',
     'host/map_rc_source.py',
     'host/map_service.py',

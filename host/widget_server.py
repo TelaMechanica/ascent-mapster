@@ -117,6 +117,11 @@ def _error_status(exc) -> tuple[int, dict]:
     code = getattr(exc, 'code', type(exc).__name__)
     if isinstance(exc, ms.ReceiverRequired):
         status = 409
+    elif isinstance(exc, ms.vrxrt.VrxRuntimeError):
+        # A configured-but-unreachable receiver is a client-actionable condition, not
+        # a server fault: report it honestly as 409 (busy/unreachable) or 400.
+        status = 409 if code in _CONFLICT_CODES or 'UNREACHABLE' in str(code) \
+            or 'TIMEOUT' in str(code) or 'BINDING' in str(code) else 400
     elif isinstance(exc, (maptiles.MapTileError, caddx_mgrs.MgrsError, rcact.RcActionError)):
         status = 409 if code in _CONFLICT_CODES else 400
     elif isinstance(exc, (ValueError, OSError)):
@@ -264,7 +269,26 @@ def main():
     parser.add_argument('--port', type=int, default=0)
     parser.add_argument('--parent-pipe', action='store_true',
                         help='Stop accepting requests when the parent closes stdin')
+    # One configured receiver (the standalone equivalent of AC+'s selected device).
+    # With none given, receiver operations fail closed with an honest RECEIVER_REQUIRED.
+    parser.add_argument('--receiver',
+                        help='Receiver IP/host: map datasets deploy to it over the '
+                             'runtime bridge; software/storage reads use SSH')
+    parser.add_argument('--vrx-port', type=int, default=ms.vrxrt.DEFAULT_PORT,
+                        help='ascent_runtime_bridge TCP port on the receiver')
+    parser.add_argument('--source-ip',
+                        help="This PC's address on the receiver network (the socket "
+                             'bind). Auto-detected by routing when omitted')
+    parser.add_argument('--ssh-user', default='root')
+    parser.add_argument('--ssh-port', type=int, default=22)
+    parser.add_argument('--ssh-key',
+                        help='Managed Ed25519 private key for Service Mode SSH '
+                             '(needed for the storage read and the overlay show-flag)')
+    parser.add_argument('--ssh', default='ssh')
     args = parser.parse_args()
+    ms.configure_receiver(args.receiver, vrx_port=args.vrx_port,
+                          source_ip=args.source_ip, ssh_user=args.ssh_user,
+                          ssh_port=args.ssh_port, ssh_key=args.ssh_key, ssh=args.ssh)
     closing = Event()
     with ThreadingHTTPServer(('127.0.0.1', args.port), MapsterHandler) as server:
         if args.parent_pipe:
