@@ -20,26 +20,17 @@ These use synthetic data only. **They do not** qualify hardware, on-VRX map
 display, receiver output, standalone cold boot or the MAX receiver package on a
 device.
 
-## Open items (deferred, careful phases)
+## Receiver integration
 
-1. **Host route-wiring.** `host/widget_server.py` declares the map / CoT /
-   RC-zoom / VRX-runtime route surface but returns `501` for all of it. The
-   handlers must be lifted from `runtime/dev_harness.py` with their module
-   singletons (map builder, CoT listener, RC-zoom controller, VRX runtime client).
-2. **Full UI port.** The widget is a placeholder shell. `renderMaps()` and its
-   panels (`runtime/www/app.js:8802`) must be ported onto the vendored Leaflet map.
-3. **`runtime_readiness` dependency.** `map_rc_control` / `map_rc_source` import
-   the host-side `runtime_readiness.target_key`, which is not vendored. Decide
-   whether to vendor a standalone shim or provide it from the host.
-4. **Receiver package on hardware.** `tools/build_max_receiver_package.py` /
-   `verify_max_receiver_package.py` pin the MAX map-engine binaries by sha256
-   (engine_version `1.2.2`); deployment and on-device display are separately
-   validated and are not covered here.
-5. **`install-max.sh`.** The MAX installer is a skeleton; the real guarded
-   install/rollback is not written in this pass.
-6. **Format compatibility path.** See `FORMAT_COMPATIBILITY.md`: the tested
-   compatibility path for existing receiver runtimes and map packages is still
-   required.
+The standalone host serves its map, CoT, RC-zoom, storage, and VRX runtime
+routes. The widget UI exposes map building and dataset deployment. Test fixtures
+cover these routes with synthetic inputs and a simulated receiver bridge.
+
+Dataset deployment requires an already installed MAX map engine and runtime
+bridge. The separate MAX software package and its installer remain outside
+the standalone release. Physical deployment, receiver startup and on-goggles
+display still need bench verification. See [format compatibility](FORMAT_COMPATIBILITY.md)
+for the existing map package and receiver runtime contract.
 
 ## Display profiles / Widget Layout
 

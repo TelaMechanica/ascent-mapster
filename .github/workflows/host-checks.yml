@@ -26,7 +26,7 @@ jobs:
       - name: Source privacy checks
         run: |
           python3 tools/check_tree.py
-          python3 tools/privacy_review.py --root .
+          python3 tools/privacy_review.py --root . --git-source --reviewed-findings release/privacy-findings.json
       - name: Verify deterministic archives and public SDK preview
         run: |
           out=$(mktemp -d)

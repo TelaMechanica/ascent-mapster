@@ -7,10 +7,8 @@ is delivered as a separate, hash-pinned qualification package.
 
 ## Components
 
-- **`widget/`** -- the loopback UI (shell + Leaflet). SKELETON in this build: the
-  full map UI (source list, tile-area estimate/build, stored maps, KMZ/GRG import,
-  CoT live view, RC-zoom, aircraft feed) is ported in a later phase from the
-  AC/AC+ desktop (`runtime/www/app.js`, `renderMaps()`).
+- **`widget/`** -- the loopback UI with Leaflet, map estimate and build, stored maps,
+  overlays, CoT, RC zoom, and receiver dataset controls.
 - **`host/`** -- pure-stdlib map pipeline: tile build/compose (`caddx_map_tiles`,
   `caddx_map_composite`, `caddx_tile_image`), KMZ/KML import (`caddx_kmz`), GRG
   conversion, CoT reception (`caddx_cot`), MGRS (`caddx_mgrs`), aircraft feed
@@ -77,15 +75,3 @@ python tools/build_mapster_widget.py mapster-standalone.zip   # from a committed
 
 These use synthetic data and a fake runtime-bridge double. They do not qualify
 hardware, on-VRX display or receiver output.
-
-## Host checks
-
-```
-python -m pytest tests
-node --check widget/mapster.js
-python tools/build_sdk_preview.py mapster-sdk-preview.zip
-python tools/build_mapster_widget.py mapster-standalone.zip   # from a committed revision
-```
-
-These use synthetic data. They do not qualify hardware, on-VRX display or
-receiver output.

@@ -1,16 +1,14 @@
 /* test_cot_pb.c — TAK Protocol protobuf CoT decoder. Links the PRODUCTION module.
  *
- * The fixture is a REAL DATAGRAM, captured on 2026-10-10 from ATAK-CIV 5.8.0.5
- * on a Samsung SM-S936U1 multicasting to 239.2.3.1:6969. It is not synthesised
- * from the schema, because the bug this file exists to prevent was precisely a
- * decoder that agreed with the schema in theory and dropped the real thing.
+ * The synthetic fixture reproduces ATAK's framed protobuf event and
+ * its empty Contact with callsign in the legacy XML detail.
  *
  * Field numbers are from the TAK source itself
  * (commoncommo/core/impl/protobuf/{cotevent,detail,contact,group}.proto), not
- * inferred from this capture.
+ * inferred from fixture values.
  *
- * NOTE WHAT THE CAPTURE PROVES ABOUT Contact: ATAK left Detail.contact EMPTY
- * and put the whole legacy <detail> XML in Detail.xmlDetail, so the callsign
+ * WHAT THE FIXTURE COVERS ABOUT Contact: The fixture leaves Detail.contact EMPTY
+ * and puts the whole legacy <detail> XML in Detail.xmlDetail, so the callsign
  * is only reachable through the XML fallback. A decoder that read Contact and
  * stopped would report this player with no name.
  */
@@ -57,7 +55,7 @@ static a_cot_sink SINK    = { .object = on_obj, .remove = on_rm,
 static a_cot_sink SINK_PLAIN = { .object = on_obj, .remove = on_rm, .user = &R };
 static a_cot_stats ST;
 
-/* The captured datagram. */
+/* Synthetic ATAK-style datagram. */
 static unsigned char PKT[512];
 static ausize PKT_N;
 
@@ -87,28 +85,28 @@ int main(void)
     }
 
     /* ---- framing ------------------------------------------------------- */
-    CHECK(a_cot_is_takproto((const char *)PKT, PKT_N), "a real ATAK datagram is recognised as TAK Protocol");
+    CHECK(a_cot_is_takproto((const char *)PKT, PKT_N), "an ATAK-style datagram is recognised as TAK Protocol");
     CHECK(!a_cot_is_takproto("<event uid='x'/>", 16), "XML is not mistaken for TAK Protocol");
     CHECK(!a_cot_is_takproto("\xbf\x01", 2), "a truncated header is refused");
     CHECK(!a_cot_is_takproto("\xbf\x01\x00\x00", 4), "a wrong second magic byte is refused");
 
-    /* ---- the real packet ----------------------------------------------- */
+    /* ---- the fixture packet ----------------------------------------------- */
     go(&SINK, PKT, PKT_N);
     CHECK(R.objects == 1, "one object is emitted");
     CHECK(R.ex_calls == 1, "the extended sink is preferred when present");
-    CHECK(strcmp(R.uid, "ANDROID-4a27e4c8f23a3eb9") == 0, "uid is the full ANDROID- identity");
+    CHECK(strcmp(R.uid, "FIXTURE-TAK-1") == 0, "uid is the full fixture identity");
     CHECK(strcmp(R.type, "a-f-G-U-C") == 0, "type is the CoT type");
 
     /* The coordinate the old host-side scanner called ambiguous. lat and lon
      * sit next to hae, ce and le, all five fixed64 doubles. */
-    CHECK(R.lat > 35.14432 && R.lat < 35.14433, "latitude is field 10, not a guess");
-    CHECK(R.lon < -78.89620 && R.lon > -78.89621, "longitude is field 11, not a guess");
+    CHECK(R.lat == 12.5, "latitude is field 10, not a guess");
+    CHECK(R.lon == -45.25, "longitude is field 11, not a guess");
 
     /* THE TWO THAT DECIDE HOW IT DRAWS. */
-    CHECK(strcmp(R.cs, "MERL") == 0, "callsign is recovered from xmlDetail when Contact is empty");
+    CHECK(strcmp(R.cs, "Fixture") == 0, "callsign is recovered from xmlDetail when Contact is empty");
     CHECK(strcmp(R.team, "Cyan") == 0, "team comes through as the TAK group name");
 
-    /* TTL is relative: stale - send. The capture carries both. */
+    /* TTL is relative: stale - send. The fixture carries both. */
     CHECK(R.ttl > 0 && R.ttl <= 24u * 3600u * 1000u, "ttl is a relative duration, not a wall-clock time");
 
     CHECK(ST.accepted == 1, "the datagram is counted as accepted");
@@ -117,7 +115,7 @@ int main(void)
     /* ---- a consumer with no object_ex still works ----------------------- */
     go(&SINK_PLAIN, PKT, PKT_N);
     CHECK(R.objects == 1 && R.ex_calls == 0, "a sink without object_ex still receives the object");
-    CHECK(R.lat > 35.14432 && R.lat < 35.14433, "and still gets the coordinate");
+    CHECK(R.lat == 12.5, "and still gets the coordinate");
 
     /* ---- hostile input -------------------------------------------------- */
     /* Every truncation of a valid datagram. None may read out of bounds, and

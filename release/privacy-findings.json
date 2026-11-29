@@ -1,0 +1,77 @@
+{
+  "schema": "ascent.privacy-dispositions.v1",
+  "items": [
+    {
+      "item_id": "1e42b24ac224ae5f93cc1c3545cdbd1c4cece6d05bceda7b7a75de80d108c787",
+      "sha256": "349cbddd1d3420252cdc8f5403df9ac8abe6ed7221f299b0cae2745fc51a8880",
+      "findings": [
+        "computer-label"
+      ],
+      "reason": "synthetic-test-fixture"
+    },
+    {
+      "item_id": "ee674029b95df33bb40171c99dfd5a8cb35a2e620d09ca29cbfecfc35e2f1cd6",
+      "sha256": "9c02b4e52f4b97d4a4a6e74a8bd79bc99b3f9eca8e25447cd9344d513c580be8",
+      "findings": [
+        "long-device-id"
+      ],
+      "reason": "format-validation-code"
+    },
+    {
+      "item_id": "f796ec4b7631dc4fa6dbba08fc751acbd6af0fec93b4df5796cb4873639da2e3",
+      "sha256": "4ff627cf76c11e323a961fa1d28345728f338c8c7cf365b3b44e9bd7bf6a4825",
+      "findings": [
+        "long-device-id"
+      ],
+      "reason": "format-validation-code"
+    },
+    {
+      "item_id": "43c76e353035b781656d46d99e168a1a6e6d8c5d5f252e5ee3807f19901ec1c4",
+      "sha256": "5d91a9b53da162d714ca6d418baab3de8aaf5de75d2b9356ecafd63f3ec12e93",
+      "findings": [
+        "computer-label"
+      ],
+      "reason": "synthetic-test-fixture"
+    },
+    {
+      "item_id": "b184f1be43b944045ca4d8fc7d8c3f1bc7798d34eef10087a972d197f690e146",
+      "sha256": "af93dab366e1cb0789b08811d03524af6cc3b4871d617f290e55374d6aac3084",
+      "findings": [
+        "computer-label"
+      ],
+      "reason": "synthetic-test-fixture"
+    },
+    {
+      "item_id": "3b85e7f52fcc7fef11d0a83aef9f36d96f1c921085af44d6f41a4aab612ead2d",
+      "sha256": "a88e2f13582e7af77586816cd8835fa215a66794bd9f785e9f5d4d1fcdf4a6e7",
+      "findings": [
+        "computer-label"
+      ],
+      "reason": "synthetic-test-fixture"
+    },
+    {
+      "item_id": "c3048e44543a309e6baace75d5f4ade381be839d3aa6771c189e00a8076416a5",
+      "sha256": "376ad263f8eb3c966f7f7c18108268eb1650833827a7c9f9e79965daa4ff5726",
+      "findings": [
+        "computer-label"
+      ],
+      "reason": "synthetic-test-fixture"
+    },
+    {
+      "item_id": "bfa3c3ff6237ed22b706b9dbab22048fabb4805daeefb57853880dd0549cf234",
+      "sha256": "c4f149fe4bbc97cb78f69cd5a8b5b10a4a2444255d7f085e8a0fe1ffd1d4d8dd",
+      "findings": [
+        "computer-label"
+      ],
+      "reason": "synthetic-test-fixture"
+    },
+    {
+      "item_id": "fe3821749678f21a688ad6a479aaad32a8f6706641c4b06ac9d11f0f4542cade",
+      "sha256": "594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3",
+      "findings": [
+        "long-device-id"
+      ],
+      "reason": "pinned-vendor-dependency"
+    }
+  ]
+}
