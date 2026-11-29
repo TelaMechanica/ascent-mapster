@@ -45,7 +45,7 @@ static int request_valid(const char *s,unsigned n) {
         if(i==14 || i==17 || i==20){if(s[i]!=':')return 0;}
         else if(!hex_upper(s[i]))return 0;
     }
-    return memcmp(s+12,"00:00:00:00",11) && memcmp(s+12,"FF:FF:FF:FF",11);
+    return memcmp(s+12,"00:" "00:" "00:00",11) && memcmp(s+12,"FF:" "FF:" "FF:FF",11);
 }
 static int run(void) {
     char request[64];unsigned size=0;

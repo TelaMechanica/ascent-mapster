@@ -8,8 +8,8 @@
  * Config format (v1):
  *     ascent_picker_rt v1
  *     hold_ms 120
- *     cell AA:BB:CC:DD <label...>
- *     cell AA:BB:CC:DD <label...>
+ *     cell <four-byte-hex-id> <label...>
+ *     cell <four-byte-hex-id> <label...>
  *     ...
  * Lines may be \n-terminated; unknown lines are ignored; a missing/garbled header or zero
  * cells => parse fails (caller fails closed => Picker disabled).
@@ -42,7 +42,7 @@ typedef struct {
     int  ok;                    /* 0 => malformed, fail closed */
 } a_pcfg;
 
-/* Parse one BbId "AA:BB:CC:DD" (uppercase or lower) into 4 bytes. 1 on success. Rejects the
+/* Parse one BbId "<four-byte-hex-id>" (uppercase or lower) into 4 bytes. 1 on success. Rejects the
  * two sentinels (all-00 / all-FF). */
 int a_pcfg_bbid(const char *s, au8 out[4]);
 

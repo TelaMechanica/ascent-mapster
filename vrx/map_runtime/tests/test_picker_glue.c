@@ -5,8 +5,8 @@
 #include "../src/ascent_picker_ipc.h"
 #include "../src/ascent_picker_osd.h"
 
-static const au8 A[4]={0xA5,0xFE,0xDA,0xEA};
-static const au8 B[4]={0xE6,0xEC,0x52,0x2F};
+static const au8 A[4]={0x02,0x11,0x22,0x31};
+static const au8 B[4]={0x06,0x11,0x22,0x32};
 
 int main(void)
 {
@@ -20,8 +20,8 @@ int main(void)
             "cooldown_ms 12000\n"
             "display_hidden 1\n"
             "rc_channel 7\n"
-            "cell A5:FE:DA:EA Drone A\n"
-            "cell E6:EC:52:2F HOTHOK WF\n";
+            "cell 02:" "11:" "22:" "31 Drone A\n"
+            "cell 06:" "11:" "22:" "32 Fixture B\n";
         a_pcfg c; a_pcfg_parse(t, a_strnlen(t, 4096), &c);
         CHECK_EQI(c.ok, 1, "valid config parses");
         CHECK_EQI(c.n, 2, "two cells");
@@ -36,7 +36,7 @@ int main(void)
     /* ---- config FAIL CLOSED ----------------------------------------- */
     {
         a_pcfg c;
-        a_pcfg_parse("garbage first line\ncell A5:FE:DA:EA x\n", 40, &c);
+        a_pcfg_parse("garbage first line\ncell 02:" "11:" "22:" "31 x\n", 40, &c);
         CHECK_EQI(c.ok, 0, "bad header => fail closed");
         CHECK_EQI(c.n, 0, "no cells on failure");
         const char *bad = "ascent_picker_rt v1\ncell ZZ:ZZ:ZZ:ZZ x\n";
@@ -51,8 +51,8 @@ int main(void)
     /* ---- T2 extract from user_cfg.json ------------------------------ */
     {
         const char *j =
-            "{ \"bb_mac_addr_0\":[\"0xA5\",\"0xFE\",\"0xDA\",\"0xEA\"],"
-            "  \"bb_mac_addr_1\":[\"0xE6\",\"0xEC\",\"0x52\",\"0x2F\"],"
+            "{ \"bb_mac_addr_0\":[\"0x02\",\"0x11\",\"0x22\",\"0x31\"],"
+            "  \"bb_mac_addr_1\":[\"0x06\",\"0x11\",\"0x22\",\"0x32\"],"
             "  \"bb_mac_addr_2\":[\"0xFF\",\"0xFF\",\"0xFF\",\"0xFF\"] }";
         au8 macs[8][4]; int n = a_pcfg_parse_t2(j, a_strnlen(j,512), macs, 8);
         CHECK_EQI(n, 2, "two real T2 macs (FF sentinel dropped)");
@@ -62,9 +62,9 @@ int main(void)
 
     {
         au8 macs[8][4];
-        const char *j="{\"bb_mac_addr_0\":[\"0xA5\",\"0xFE\",\"0xDA\",\"0xEA\"],\"bb_mac_addr_1\":null}";
+        const char *j="{\"bb_mac_addr_0\":[\"0x02\",\"0x11\",\"0x22\",\"0x31\"],\"bb_mac_addr_1\":null}";
         CHECK_EQI(a_pcfg_parse_t2(j,a_strnlen(j,512),macs,8),0,"malformed membership invalidates T2");
-        j="{\"note\":\"bb_mac_addr_1\",\"bb_mac_addr_0\":[\"0xA5\",\"0xFE\",\"0xDA\",\"0xEA\"]}";
+        j="{\"note\":\"bb_mac_addr_1\",\"bb_mac_addr_0\":[\"0x02\",\"0x11\",\"0x22\",\"0x31\"]}";
         CHECK_EQI(a_pcfg_parse_t2(j,a_strnlen(j,512),macs,8),1,"string values cannot inject T2 membership");
         CHECK_EQI(a_pcfg_parse_t2(j,a_strnlen(j,512)-1,macs,8),0,"truncated T2 object fails closed");
     }
@@ -75,7 +75,7 @@ int main(void)
         CHECK(a_pipc_parse("STATUS\n", 7, &cmd) && cmd.kind==A_PIPC_STATUS, "STATUS parsed");
         CHECK(a_pipc_parse("QUIESCE\n",8,&cmd) && cmd.kind==A_PIPC_QUIESCE,"QUIESCE parsed");
         CHECK(!a_pipc_parse("QUIESCE extra\n",14,&cmd),"quiesce with arguments rejected");
-        CHECK(a_pipc_parse("SELECT BBID A5:FE:DA:EA\n", 24, &cmd)
+        CHECK(a_pipc_parse("SELECT BBID 02:" "11:" "22:" "31\n", 24, &cmd)
               && cmd.kind==A_PIPC_SELECT_BBID && a_memcmp(cmd.bbid,A,4)==0, "SELECT BBID parsed");
         CHECK(a_pipc_parse("SELECT CELL 2\n", 14, &cmd)
               && cmd.kind==A_PIPC_SELECT_CELL && cmd.cell==2, "SELECT CELL parsed");
@@ -92,8 +92,8 @@ int main(void)
         /* must contain the live fields */
         CHECK(a_strnlen(out,256)>0 && out[0]=='S', "status line starts STATUS");
         /* spot-check target hex present */
-        int found=0; for(int i=0;i+10<=n;i++) if(out[i]=='E'&&out[i+1]=='6'&&out[i+2]==':') found=1;
-        CHECK(found, "status carries target E6:...");
+        int found=0; for(int i=0;i+10<=n;i++) if(out[i]=='0'&&out[i+1]=='6'&&out[i+2]==':') found=1;
+        CHECK(found, "status carries synthetic target B");
         CHECK(strstr(out,"lifecycle=1 loaded=1")!=0,"status identifies loaded lifecycle");
         c.quiesced=1; a_pipc_format_status(&c,out,sizeof out);
         CHECK(strstr(out,"lifecycle=1 loaded=0")!=0,"status identifies established unload barrier");

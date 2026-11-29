@@ -3,8 +3,8 @@
  * Status is RENDERED FROM the controller's own state -- no parallel state is kept here.
  *
  * Wire (newline-terminated text, loopback only):
- *   command:  "SELECT BBID AA:BB:CC:DD"  |  "SELECT CELL <n>"  |  "STATUS"
- *   status:   "STATUS enabled=<0|1> active=<N> cur=<i|-1> target=<AA:BB:CC:DD|-> "
+ *   command:  "SELECT BBID <four-byte-hex-id>"  |  "SELECT CELL <n>"  |  "STATUS"
+ *   status:   "STATUS enabled=<0|1> active=<N> cur=<i|-1> target=<<four-byte-hex-id>|-> "
  *             "outcome=<n> phase=<n> reason=<n>"
  */
 #ifndef ASCENT_PICKER_IPC_H

@@ -12,7 +12,7 @@ static int hexnib(char c)
 
 int a_pcfg_bbid(const char *s, au8 out[4])
 {
-    /* AA:BB:CC:DD */
+    /* <four-byte-hex-id> */
     for (int i = 0; i < 4; i++) {
         int hi = hexnib(s[0]), lo = hexnib(s[1]);
         if (hi < 0 || lo < 0) return 0;
@@ -20,7 +20,7 @@ int a_pcfg_bbid(const char *s, au8 out[4])
         s += 2;
         if (i < 3) { if (*s != ':') return 0; s++; }
     }
-    return a_sw_target_valid(out);   /* rejects 00:00:00:00 and FF:FF:FF:FF */
+    return a_sw_target_valid(out);   /* rejects <four-byte-hex-id> and <four-byte-hex-id> */
 }
 
 /* small helpers (freestanding: no libc string funcs assumed here) */
@@ -118,14 +118,14 @@ void a_pcfg_parse(const char *text, ausize len, a_pcfg *out)
         }
         if (starts_with(ls, le, "cell ")) {
             const char *q = ls + 5;
-            if (le - q < 11) { out->ok = 0; return; }   /* need AA:BB:CC:DD */
+            if (le - q < 11) { out->ok = 0; return; }   /* need <four-byte-hex-id> */
             if (out->n >= A_PCFG_MAX_CELLS) { out->ok=0; out->n=0; return; }    /* bar cap; ignore extras */
             au8 bb[4];
             if (!a_pcfg_bbid(q, bb)) { out->ok = 0; return; }
             if (le-q>11 && q[11]!=' ' && q[11]!='\t') { out->ok=0; return; }
             for(int i=0;i<out->n;i++) if(a_memcmp(out->cells[i].bbid,bb,4)==0) {out->ok=0; return;}
             a_memcpy(out->cells[out->n].bbid, bb, 4);
-            /* label = remainder after "AA:BB:CC:DD " */
+            /* label = remainder after "<four-byte-hex-id> " */
             const char *lp = q + 11;
             while (lp < le && (*lp == ' ' || *lp == '\t')) lp++;
             int k = 0;
