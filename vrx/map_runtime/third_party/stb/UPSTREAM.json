@@ -1,0 +1,9 @@
+{
+  "upstream": "https://github.com/nothings/stb",
+  "commit": "a7d4c2175630e1ea5b6f8dd00ab96fed0b97b96d",
+  "file": "stb_image.h",
+  "version": "2.30",
+  "sha256": "594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3",
+  "license_selected": "MIT",
+  "modifications": "none"
+}

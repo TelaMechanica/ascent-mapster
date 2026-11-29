@@ -1,0 +1,66 @@
+{
+  "deferred_phases": [],
+  "completed_phases": [
+    "Host route-wiring: host/widget_server.py dispatches the /api/maps|cot|rc-zoom|vrx-runtime surface to host/map_service.py, whose handlers are lifted from dev_harness.py and run on the vendored host modules; receiver-dependent routes answer RECEIVER_REQUIRED (409) honestly.",
+    "Full UI port: widget/mapster.js is the real renderMaps() page (picker/form/estimate/build/library/import/GRG/storage/deploy/rc-zoom/CoT) ported self-contained with inlined helpers, vendored Leaflet and MAPS CSS in widget/mapster.css."
+  ],
+  "local_only_files": {
+    "note": "Project-original, not vendored from the consolidated tree.",
+    "files": [
+      "host/map_service.py",
+      "host/runtime_readiness.py (shim: target_key only, for the vendored RC modules)"
+    ]
+  },
+  "full_runtime_gate": "Scaffold inventory; not full widget qualification or release approval.",
+  "name": "ascent-mapster",
+  "notes": [
+    "Standalone ASCENT widget; NOT an AC+-gated extension.",
+    "AC+ authorization facade removed (mapster_plus_operations/installation dropped).",
+    "Host modules imported byte-identical from the consolidated tree (newest in-tree copy).",
+    "Receiver binaries not committed; MAX package pins them by sha256 (engine_version 1.2.2).",
+    "Display profiles / Widget Layout stay host-side in AC+; not vendored here."
+  ],
+  "source_inputs": {
+    "runtime/caddx_cot.py": "9deaf21de67b768aeb384270e8e0be364205d2b95f2154c80d24b0f0bfd217a7",
+    "runtime/caddx_kmz.py": "73807b25f37cbca38498354520de10ab1e5820e0e3a3a7e1ebf600a951a462a5",
+    "runtime/caddx_map_composite.py": "1281428d7f9b8bc4ab37ad5c29d01261b2a2fb68fd567d837eb11bae4db98e97",
+    "runtime/caddx_map_feed.py": "16f9f0f0669d706bf4cc8d696e0bef15d05ebd410755f7c7bd9fb977be487cd8",
+    "runtime/caddx_map_tiles.py": "fe6fff853c25f82e70e5acf73aa920e598155bc6aad18b0a930059d9ee53ebe9",
+    "runtime/caddx_mgrs.py": "2af9c14ce8246c7cebedf14bb91dd4c7c12abe9335b5fa3f0ca83cdcca429c7e",
+    "runtime/caddx_rc_actions.py": "c982c4d9363ca61eabcb9c38d799a36fd9fde3c8f08a021cb16165da9de6b159",
+    "runtime/caddx_tile_image.py": "3362291ff44cbf09ed44d4814fe5efb198925eed66689e033d4f411b93fdd568",
+    "runtime/caddx_vrx_runtime.py": "16f46210d3526ab18f704775f1875f4124f9d47b8dc2a52f4c0d53cdfb259a6a",
+    "runtime/device_tools/install/S99zascent": "8ce5712663ea3f239bbe6345eaef967f237e6a66434f34affcfaf7e7ad4f2a49",
+    "runtime/device_tools/install/ascent-start.sh": "ebf36e97c09b1ac0ef8aff57b25b4adea03b33b2a5baec81686da87cfe89535c",
+    "runtime/device_tools/map_compositor.cs": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449",
+    "runtime/device_tools/map_compositor.ps1": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e",
+    "runtime/map_rc_control.py": "cff5df83eb3ae8bd72d00e7701d830d405cfb413e710a9823bb6685a64be10b9",
+    "runtime/map_rc_source.py": "117ea331c3386989afc6f17a54d8e9797d170ad4906888b4f3bf5e1cc5c08a37",
+    "runtime/mapster_storage.py": "306bad745dc71a8f5e833019abafb1c29637f81c9cd6b10750c64b4e6b25e097",
+    "runtime/native_rc_observer.py": "b1c1002fc9824d4d16895c8ff51c5b65a6990fdc3ff7ed3a36dcc0d806fac959",
+    "runtime/stored_map_names.py": "e3884cc0e7e5af5e49bb10975faef7b8d68da2a9641f3e6b63faf8b0963c211c"
+  },
+  "source_mutated": false,
+  "source_tree": "ascent-consolidated-2026-10-05",
+  "status": "LOCAL_SCAFFOLD_NOT_RELEASE",
+  "tests": [
+    "test_cot_parsing.py",
+    "test_kmz_overlay.py",
+    "test_map_composite.py",
+    "test_map_feed.py",
+    "test_mgrs.py",
+    "test_operation_dependencies.py",
+    "test_rc_zoom.py",
+    "test_widget_server.py"
+  ],
+  "validation_tools": {
+    "tools/check_tree.py": "a6ebf4b947530b76345fccc453ff19c0730df7102cadd69e97b0cc678c6d73c0",
+    "tools/privacy_review.py": "df4fced039d91adcdaa0f73d4a2c75243a9c6e3c60a4000782727b69c974389f"
+  },
+  "widget": {
+    "boundary": "standalone-widget",
+    "display_name": "ASCENT Mapster",
+    "id": "mapster",
+    "version": "0.1.0"
+  }
+}

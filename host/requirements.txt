@@ -1,0 +1,6 @@
+# ASCENT Mapster host dependencies.
+#
+# The standalone monitor's runtime modules (caddx_*, map_*, *_storage) are pure
+# Python standard library -- they need nothing here. This file pins only the test
+# runner used by the host checks.
+pytest==8.3.4

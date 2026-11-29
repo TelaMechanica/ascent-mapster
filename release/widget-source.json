@@ -1,0 +1,246 @@
+{
+  "files": {
+    ".github/workflows/host-checks.yml": {
+      "bytes": 1870,
+      "role": "build",
+      "sha256": "16a1a93df2ebf242762f9cc4e88ff6709682f9d0ce73167fd83732cda5129e60"
+    },
+    ".gitignore": {
+      "bytes": 38,
+      "role": "build",
+      "sha256": "14620a23e5ca8480f30056201d7f166e354ae80ae3f67c7e8d58bd18d8fa2528"
+    },
+    "README.md": {
+      "bytes": 2487,
+      "role": "document",
+      "sha256": "a61934d121b416f597d9707b84e6e388376068bd840742d302ad1474c0fb488c"
+    },
+    "docs/BOUNDARY.md": {
+      "bytes": 2186,
+      "role": "document",
+      "sha256": "98fb3692bec4c5ed76565783ea6cb0addc755430e400dc3f45078def6f3f14b6"
+    },
+    "docs/FORMAT_COMPATIBILITY.md": {
+      "bytes": 1358,
+      "role": "document",
+      "sha256": "cd3956f8b7c041a4b3e1364d613adda3faa4a96f5f4ceda7b36fe6a4dd346a53"
+    },
+    "docs/MIGRATION_DECISIONS.md": {
+      "bytes": 2183,
+      "role": "document",
+      "sha256": "aee0a7e3b3c48f6fffdab09ccbdc4b8b8bfd9845d6fcd3f10039bc7a262c945e"
+    },
+    "docs/mapster-widget.md": {
+      "bytes": 2112,
+      "role": "document",
+      "sha256": "3f1877974c190fb9a23a2ce8e5d808d70daf0ae0a2732e3428e1108acc4e097e"
+    },
+    "docs/qualification-and-host-integration.md": {
+      "bytes": 2487,
+      "role": "document",
+      "sha256": "2c09a8e14eb4f39be1ccae7cc9059e3ac6004ffcd0564d494e7b9ac8c2f8b172"
+    },
+    "host/caddx_cot.py": {
+      "bytes": 30182,
+      "role": "runtime",
+      "sha256": "9deaf21de67b768aeb384270e8e0be364205d2b95f2154c80d24b0f0bfd217a7"
+    },
+    "host/caddx_kmz.py": {
+      "bytes": 9612,
+      "role": "runtime",
+      "sha256": "73807b25f37cbca38498354520de10ab1e5820e0e3a3a7e1ebf600a951a462a5"
+    },
+    "host/caddx_map_composite.py": {
+      "bytes": 14935,
+      "role": "runtime",
+      "sha256": "1281428d7f9b8bc4ab37ad5c29d01261b2a2fb68fd567d837eb11bae4db98e97"
+    },
+    "host/caddx_map_feed.py": {
+      "bytes": 11213,
+      "role": "runtime",
+      "sha256": "16f9f0f0669d706bf4cc8d696e0bef15d05ebd410755f7c7bd9fb977be487cd8"
+    },
+    "host/caddx_map_tiles.py": {
+      "bytes": 52225,
+      "role": "runtime",
+      "sha256": "fe6fff853c25f82e70e5acf73aa920e598155bc6aad18b0a930059d9ee53ebe9"
+    },
+    "host/caddx_mgrs.py": {
+      "bytes": 8586,
+      "role": "runtime",
+      "sha256": "2af9c14ce8246c7cebedf14bb91dd4c7c12abe9335b5fa3f0ca83cdcca429c7e"
+    },
+    "host/caddx_rc_actions.py": {
+      "bytes": 10054,
+      "role": "runtime",
+      "sha256": "c982c4d9363ca61eabcb9c38d799a36fd9fde3c8f08a021cb16165da9de6b159"
+    },
+    "host/caddx_tile_image.py": {
+      "bytes": 6753,
+      "role": "runtime",
+      "sha256": "3362291ff44cbf09ed44d4814fe5efb198925eed66689e033d4f411b93fdd568"
+    },
+    "host/caddx_vrx_runtime.py": {
+      "bytes": 36799,
+      "role": "runtime",
+      "sha256": "16f46210d3526ab18f704775f1875f4124f9d47b8dc2a52f4c0d53cdfb259a6a"
+    },
+    "host/device_tools/map_compositor.cs": {
+      "bytes": 5940,
+      "role": "runtime",
+      "sha256": "9f3164da3a15eb76fbc428bdb6b0de6b598dacee2f436d799d8d9960c7471449"
+    },
+    "host/device_tools/map_compositor.ps1": {
+      "bytes": 313,
+      "role": "runtime",
+      "sha256": "0c2dc42abf93c1ed7be69a7485f1601254d097bef3ae835e445fe49d5d74dd0e"
+    },
+    "host/map_rc_control.py": {
+      "bytes": 10304,
+      "role": "runtime",
+      "sha256": "cff5df83eb3ae8bd72d00e7701d830d405cfb413e710a9823bb6685a64be10b9"
+    },
+    "host/map_rc_source.py": {
+      "bytes": 4287,
+      "role": "runtime",
+      "sha256": "117ea331c3386989afc6f17a54d8e9797d170ad4906888b4f3bf5e1cc5c08a37"
+    },
+    "host/mapster_storage.py": {
+      "bytes": 8878,
+      "role": "runtime",
+      "sha256": "306bad745dc71a8f5e833019abafb1c29637f81c9cd6b10750c64b4e6b25e097"
+    },
+    "host/native_rc_observer.py": {
+      "bytes": 5307,
+      "role": "runtime",
+      "sha256": "b1c1002fc9824d4d16895c8ff51c5b65a6990fdc3ff7ed3a36dcc0d806fac959"
+    },
+    "host/requirements.txt": {
+      "bytes": 248,
+      "role": "runtime",
+      "sha256": "0ab808090d41b357836b5e67c916d6568abbd4a6325fc5d79f364fe5603eaab8"
+    },
+    "host/stored_map_names.py": {
+      "bytes": 4859,
+      "role": "runtime",
+      "sha256": "e3884cc0e7e5af5e49bb10975faef7b8d68da2a9641f3e6b63faf8b0963c211c"
+    },
+    "host/widget_server.py": {
+      "bytes": 7885,
+      "role": "runtime",
+      "sha256": "776c841cce3adb214af2bbf3544f7dff4731e87c99cad2da688f8546fef34a44"
+    },
+    "receiver/S99zascent": {
+      "bytes": 425,
+      "role": "runtime",
+      "sha256": "8ce5712663ea3f239bbe6345eaef967f237e6a66434f34affcfaf7e7ad4f2a49"
+    },
+    "receiver/ascent-start.sh": {
+      "bytes": 10757,
+      "role": "runtime",
+      "sha256": "ebf36e97c09b1ac0ef8aff57b25b4adea03b33b2a5baec81686da87cfe89535c"
+    },
+    "receiver/install-max.sh": {
+      "bytes": 968,
+      "role": "runtime",
+      "sha256": "cf789a48902ae7a689aba4e9c104c3a6144876b909b8fc7e5221dd33d5a41b3e"
+    },
+    "tests/test_cot_parsing.py": {
+      "bytes": 17573,
+      "role": "test",
+      "sha256": "dd7b7110991e91bc6ccc9fbb1e101d3be62e7515e8aec22747b972405af4a58d"
+    },
+    "tests/test_kmz_overlay.py": {
+      "bytes": 4719,
+      "role": "test",
+      "sha256": "2a2403434981653b49497c66a45a705a0259bf3a1dc3fbb94af8b76ba5e7ec28"
+    },
+    "tests/test_map_composite.py": {
+      "bytes": 5037,
+      "role": "test",
+      "sha256": "b5974b999ff27e760f6c27c00162d82d60a9bc4335a266735acdf2485a783fc4"
+    },
+    "tests/test_map_feed.py": {
+      "bytes": 821,
+      "role": "test",
+      "sha256": "2e75982d8dc2f3819bdd007ef149bf5b368ffb5c05552f0653d821d1d919bd33"
+    },
+    "tests/test_mgrs.py": {
+      "bytes": 820,
+      "role": "test",
+      "sha256": "9553772fb6f49a4a8a024872583f9d3823b1233a5ec82ba0c2d912bf59c634e9"
+    },
+    "tests/test_operation_dependencies.py": {
+      "bytes": 2676,
+      "role": "test",
+      "sha256": "9c51f156be14ad0849cfc869d95ca82e04190a28102f4cdd1fd80018d754d0fb"
+    },
+    "tests/test_rc_zoom.py": {
+      "bytes": 1264,
+      "role": "test",
+      "sha256": "09ad77a364d09da157cf7c69d71661e283b7d906576d10f9a5a1bfc0610b7fa0"
+    },
+    "tests/test_widget_server.py": {
+      "bytes": 1645,
+      "role": "test",
+      "sha256": "644ddb3834e50fb48aa353e69d005b6b10e917487a55d467341319df526129bc"
+    },
+    "tools/build_mapster_widget.py": {
+      "bytes": 3545,
+      "role": "tool",
+      "sha256": "5565f2f66f38792fd7a9aa4dadddd378ef442091e1ba017107b471bccfb17c36"
+    },
+    "tools/build_max_receiver_package.py": {
+      "bytes": 2085,
+      "role": "tool",
+      "sha256": "0a84f2c19445de637098ecd7ac329ef0ce5fc8d84d64755de0640798037dce6e"
+    },
+    "tools/build_sdk_preview.py": {
+      "bytes": 1264,
+      "role": "tool",
+      "sha256": "758c289edd11a48ed82e8aafdda28c765a3aececb961de1901f0d206f98248c3"
+    },
+    "tools/check_tree.py": {
+      "bytes": 1494,
+      "role": "tool",
+      "sha256": "a6ebf4b947530b76345fccc453ff19c0730df7102cadd69e97b0cc678c6d73c0"
+    },
+    "tools/privacy_review.py": {
+      "bytes": 13695,
+      "role": "tool",
+      "sha256": "df4fced039d91adcdaa0f73d4a2c75243a9c6e3c60a4000782727b69c974389f"
+    },
+    "tools/verify_max_receiver_package.py": {
+      "bytes": 1091,
+      "role": "tool",
+      "sha256": "a7259cab769a5389e6b996cf02af710eae3f5b7a3018681238b38a47de55162c"
+    },
+    "widget/index.html": {
+      "bytes": 1706,
+      "role": "runtime",
+      "sha256": "6067dce6a90e819f838ee203b8795f26ca6abcee04ce9c7b9c4b93743181aa00"
+    },
+    "widget/mapster.css": {
+      "bytes": 1136,
+      "role": "runtime",
+      "sha256": "362a634f9c3eeddfa2061602cdac50977cef493e98791739c9cf1cefb1c03701"
+    },
+    "widget/mapster.js": {
+      "bytes": 1504,
+      "role": "runtime",
+      "sha256": "e8adb07a83666479eb0c4e9b56fdf7c828f2dd1430805d693bd6dbfc4ba96c68"
+    }
+  },
+  "include_roots": [
+    "host/map_sources",
+    "vrx/map_runtime",
+    "widget/vendor/leaflet"
+  ],
+  "python_imports": [
+    "__future__"
+  ],
+  "schema": "ascent.widget.source_inventory.v1",
+  "stage": "standalone-widget-scaffold",
+  "system_headers": [],
+  "widget": "mapster"
+}

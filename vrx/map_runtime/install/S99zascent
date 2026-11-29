@@ -1,0 +1,10 @@
+#!/bin/sh
+# Sorts AFTER S99ar8030 ('z' > 'a'), which is required: that script starts
+# GlassesUI itself, and the overlay can only be applied at process start.
+case "$1" in
+  start) [ -x /opt/ascent/ascent-start.sh ] && /opt/ascent/ascent-start.sh & ;;
+  stop)  for n in ascent_map_engine ascent_runtime_bridge; do
+           kill $(pidof $n) 2>/dev/null; done ;;
+  *) echo "usage: $0 {start|stop}" >&2; exit 1 ;;
+esac
+exit 0

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "runtime"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
 import caddx_kmz as kmz  # noqa: E402
 
 POLY_KML = """<?xml version="1.0" encoding="UTF-8"?>

@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 import pytest
 import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"runtime"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"host"))
 import caddx_map_composite as composite
 import caddx_map_tiles as tiles
 

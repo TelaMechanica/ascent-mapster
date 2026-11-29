@@ -1,9 +1,25 @@
-# Existing map format compatibility finding
+# Map format compatibility finding
 
-The existing tile builder, import validator and raster compositor use SQLite table names ATAK_metadata and ATAK_catalog. They are format identifiers, not merely UI branding. Existing tests and already-created map packages depend on them. The shared host backend and UI also mix advanced integration with ordinary map workflows.
+The tile builder, import validator and raster compositor use SQLite table names
+`ATAK_metadata` and `ATAK_catalog`. These are **format identifiers**, not UI
+branding. Existing tests and already-created map packages depend on them.
 
-Operator direction places all ATAK references and integration in Mapster+. Therefore direct copying or cosmetic renaming of these modules into the public package is blocked. Do not rename existing map tables in place, discard stored maps, claim compatibility without tests, or hide the literals through string concatenation to bypass package checks.
+Because Mapster is now a standalone widget that owns the whole map pipeline
+(build, import, convert, composite), there is no base/extension split to preserve
+here: the format identifiers travel with Mapster's own modules. The constraints
+that remain are about **not breaking existing datasets**, not about edition
+boundaries:
 
-Implementation work required: define a neutral base map metadata/schema contract, retain existing-format read/conversion support within Mapster+, and establish an explicit tested compatibility path for existing receiver runtimes and map packages. Under the operator amendment of 2026-11-01, KMZ/KML import and GRG flattening belong to Mapster+. Keep the compositor and its conversion-specific dependencies within the private component; ordinary output tile datasets remain usable by the base renderer. Preserve the original source and datasets locally. This finding does not authorize a hardware or format migration silently.
+- Do not rename existing map tables in place.
+- Do not discard stored maps or claim compatibility without tests.
+- Do not hide the literals through string concatenation to bypass package checks.
 
-Acceptance: generated base maps retain projection/zoom/tile semantics; imported legacy packages remain unchanged; conversion is explicit and produces a separate package; both readers are tested against their supported schemas; extension removal leaves user datasets intact; public source/dependency/package closure contains no advanced integration implementation or legacy table identifiers.
+Implementation work still required (deferred): keep existing-format read/convert
+support, and establish an explicit, tested compatibility path for existing
+receiver runtimes and already-built map packages.
+
+Acceptance: generated base maps retain projection / zoom / tile semantics;
+imported legacy packages remain byte-unchanged; GRG conversion is explicit and
+produces a separate package; both readers are tested against their supported
+schemas; removing the widget leaves user datasets intact. This finding does not
+authorize a silent hardware or format migration.

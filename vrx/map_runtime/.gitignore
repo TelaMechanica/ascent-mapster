@@ -1,0 +1,9 @@
+# The repo root ignores bin/ because that is Ascent Control's build output.
+# This tree is different: bin/ holds the HARDWARE-TESTED binaries, which are the
+# whole reason this runtime was brought into git. They are committed, not
+# rebuilt, because a rebuild on another toolchain severs the link to the bench
+# results. Un-ignore the directory so they are tracked.
+!bin/
+
+# Generated test output stays out.
+build/host/

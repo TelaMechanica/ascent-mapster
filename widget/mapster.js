@@ -1,0 +1,1064 @@
+/* ASCENT Mapster -- standalone widget UI.
+ *
+ * Ported from the AC/AC+ desktop (runtime/www/app.js: renderMaps() and its
+ * mapsPickerPanel / mapsFormPanel / mapsEstimatePanel / mapsBuildPanel /
+ * mapsLibraryPanel / mapStoragePanel / mapsDeployPanel / rcZoomPanel / cotPanel
+ * panels and the bindMaps / bindDeploy / bindRcZoom / bindCot / initMapPicker
+ * binders), made self-contained: the shared helpers it used (panel/notice/kv/esc/
+ * pageHead/val, the app state and render loop) are inlined here, every fetch points
+ * at the widget server's own /api routes, and Leaflet is loaded from the vendored
+ * copy under /vendor/leaflet. It renders and degrades gracefully with no receiver:
+ * the MAP BUILDER view is fully functional on this PC; receiver-dependent panels
+ * (deploy, stored-map select, RC-zoom apply, receiver CoT) show the honest
+ * RECEIVER_REQUIRED answer the host returns.
+ *
+ * The Widget Layout editor (geometry / display profiles) is NOT part of this
+ * widget -- it is the Ascent Control host hand-off -- so that segmented tab shows
+ * a hand-off notice rather than the editor.
+ */
+'use strict';
+
+/* ---- inlined shared helpers (from app.js) -------------------------------- */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const t = s => s;                      // no translation catalog in the standalone widget
+const translateMarkup = h => h;
+const safeErr = v => { const x=String(v??'').replace(/[A-Z]:\\[^:\r\n]+/gi,'<local-path>').replace(/\\\\[^:\r\n]+/g,'<network-path>'); if(/failed to fetch/i.test(x)) return 'LOCAL RUNTIME REQUEST FAILED'; return x.slice(0,240); };
+
+const ERROR_SENTENCES = {
+  RECEIVER_REQUIRED: 'A connected Ascent receiver is required. The map builder runs on this PC; deploying to a receiver is done by the Ascent Control host.',
+  BROWSE_UNAVAILABLE: 'A native file chooser is not available here. Type the path to the file instead.',
+  NO_HOST_POSITION: 'The standalone widget has no aircraft position to forward.',
+  UNKNOWN_SOURCE: 'No such map source.',
+  PACKAGE_UNVERIFIED: 'The map package did not verify, so it was not sent.',
+};
+const looksLikeCode = v => /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$|^[A-Z]{3,}$/.test(String(v ?? '').trim());
+function humanError(v){
+  if (v && typeof v === 'object') return humanError(v.message || v.error || '');
+  const raw = String(v ?? '').trim();
+  if (!raw) return 'Something went wrong, and no reason was given.';
+  if (!looksLikeCode(raw)) return safeErr(raw);
+  if (ERROR_SENTENCES[raw]) return ERROR_SENTENCES[raw];
+  const words = raw.toLowerCase().replace(/_/g, ' ');
+  return safeErr(words.charAt(0).toUpperCase() + words.slice(1) + '.');
+}
+
+function pageHead(title){ return `<h2 class="page-head-visible">${esc(t(title))}</h2>`; }
+function notice(text, cls=''){ return `<div class="notice ${cls}">${esc(t(text))}</div>`; }
+function noticeHtml(html, cls=''){ return `<div class="notice ${cls}">${html}</div>`; }
+function panel(title, body){ return `<div class="panel"><div class="panel-title">${esc(t(title))}</div><div class="panel-body">${translateMarkup(body)}</div></div>`; }
+const val = (text, cls='') => ({ __kv:'styled', text, cls });
+function valText(v,cls){
+  if(v&&v.__kv==='styled') return `<span class="${esc(v.cls||'')}">${esc(t(v.text??'—'))}</span>`;
+  return `<span class="${esc(cls||'')}">${esc(t(v??'—'))}</span>`;
+}
+function kv(k,v,mono=true){
+  const tag = mono ? 'code' : 'span';
+  const inner = (v && v.__kv === 'styled')
+    ? `<${tag} class="${esc(v.cls)}">${esc(t(v.text ?? '—'))}</${tag}>`
+    : `<${tag}>${esc(t(v ?? '—'))}</${tag}>`;
+  return `<div class="kv"><span>${esc(t(k))}</span>${inner}</div>`;
+}
+function kvControl(k, html){ return `<div class="kv kv-control"><span>${esc(t(k))}</span><span>${html}</span></div>`; }
+function loadingValues(){ return '<div class="empty">LOADING VALUES…</div>'; }
+function advancedOn(){ return $('#advanced')?.checked === true; }
+function noticeDetail(text, cls=''){ return advancedOn() ? notice(text, cls) : ''; }
+
+/* These are AC+ host concerns (service mode, widget manager, nav, RC identity).
+   In the standalone widget they are honest no-ops: the host-only panels degrade
+   to RECEIVER_REQUIRED through the backend, so nothing here needs to fake them. */
+const ident = () => null;
+const receiverReadToken = () => 'standalone';
+const serviceModeNotice = () => '';
+const serviceModeIsUp = () => false;
+const widgetPreflight = () => null;
+const reloadWidgetPreflight = async () => {};
+function rcIdentityPanel(){ return ''; }
+function openWidgetManager(){
+  alert('Widget software lifecycle (install / update / load / show-hide) is managed '
+      + 'by the Ascent Control host. The standalone Mapster widget configures map '
+      + 'datasets and RC zoom only.');
+}
+
+/* ---- app state + render loop --------------------------------------------- */
+const state = { view:'maps', mode:'configuration' };
+
+async function fetchJson(url, allowError=false, timeoutMs=0){
+  const opts = { cache:'no-store' };
+  if (timeoutMs && typeof AbortSignal?.timeout === 'function') opts.signal = AbortSignal.timeout(timeoutMs);
+  let r;
+  try { r = await fetch(url, opts); }
+  catch(e){ if(allowError) return { error: safeErr(e) }; throw e; }
+  let d = {};
+  try { d = await r.json(); } catch { d = {}; }
+  if (!r.ok && !allowError) throw Error(d.message || d.error || String(r.status));
+  if (!r.ok && allowError && d.ok === undefined && !d.error) d.error = String(r.status);
+  return d;
+}
+async function post(url, body){
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body||{}), cache:'no-store'});
+  const d = await r.json().catch(()=>({}));
+  if (!r.ok || d.ok === false) throw Error(d.message || d.error || String(r.status));
+  return d;
+}
+
+let _rendering = false;
+function render(){
+  if (state.view !== 'maps') return;
+  _rendering = true;
+  try { renderMaps(); } finally { _rendering = false; }
+}
+
+/* ---- maps state ---------------------------------------------------------- */
+function mapsState(){
+  state.maps = state.maps || {doc:null,est:null,error:null,busy:false,view:'packages',
+    form:{source:'USGS - Usgsimageryonly',lat:'',lon:'',mgrs:'',width:5,height:'',
+          zmin:12,zmax:16,budget:256,name:''}};
+  return state.maps;
+}
+function mapsBuildState(){ const m=mapsState(); return m.buildObservation||m.doc?.build; }
+function cotState(){ state.cot=state.cot||{doc:null,ifaces:null,error:null,iface:'',markers:null}; return state.cot; }
+function deployState(){
+  state.deploy=state.deploy||{job:null,server:null,error:null,name:'',polling:false,
+    manual:null,showManual:false,confirmRemove:false,clearResult:null,showOverlayResult:null};
+  return state.deploy;
+}
+
+async function reloadMaps(){
+  const m=mapsState();
+  const hostOnly=m.view==='packages',request={};m.documentRequest=request;
+  try{
+    const doc=await fetchJson(hostOnly?'/api/maps?host_only=1':'/api/maps',true,10000);
+    if(m.documentRequest!==request)return;
+    if(!doc||doc.error||doc.ok===false){ m.error=doc?.error||doc?.message||'MAP SOURCES UNAVAILABLE';queueMapBuildPoll();return; }
+    m.doc=doc; m.error=null;
+    if(!m.buildObservation||!m.buildObservation.running)m.buildObservation=doc.build;
+    queueMapBuildPoll();
+    if(!hostOnly){ const c=cotState(); c.receiver=doc.vrx?.cot??null; c.receiverReadAt=Date.now(); }
+  }catch(e){ if(m.documentRequest===request)m.error=e;queueMapBuildPoll(); }
+}
+
+async function reloadCot(){
+  const c=cotState();
+  try{
+    const d=await fetchJson('/api/cot',true);
+    if(!d||d.error||d.ok===false){ c.doc=null; c.error=d?.error||d?.message||'COT STATE UNAVAILABLE'; }
+    else { c.doc=d; c.error=null; }
+  }catch(e){ c.doc=null; c.error=e; }
+  if(!c.ifaces){
+    try{ const i=await fetchJson('/api/cot/interfaces',true); c.ifaces=i?.interfaces||[]; }catch{ c.ifaces=[]; }
+  }
+}
+
+/* ---- Leaflet (vendored, on demand) --------------------------------------- */
+const LEAFLET_JS='/vendor/leaflet/leaflet.js';
+const LEAFLET_CSS='/vendor/leaflet/leaflet.css';
+let _leafletLoad=null;
+function loadLeaflet(){
+  if(window.L) return Promise.resolve(window.L);
+  if(_leafletLoad) return _leafletLoad;
+  _leafletLoad=new Promise((resolve,reject)=>{
+    const css=document.createElement('link'); css.rel='stylesheet'; css.href=LEAFLET_CSS;
+    document.head.appendChild(css);
+    const js=document.createElement('script'); js.src=LEAFLET_JS;
+    js.onload=()=>resolve(window.L);
+    js.onerror=()=>reject(new Error('vendor/leaflet/leaflet.js failed to load'));
+    document.head.appendChild(js);
+  });
+  return _leafletLoad;
+}
+
+/* ---- build progress polling ---------------------------------------------- */
+function paintMapBuildProgress(){
+  const host=$('#mapBuildProgress');
+  if(state.view==='maps'&&host){host.innerHTML=mapsBuildPanel();const cancel=$('#mapCancel');if(cancel)cancel.onclick=cancelMapBuild;}
+}
+async function cancelMapBuild(){
+  const m=mapsState();
+  try{ m.buildObservation=await post('/api/maps/cancel',{}); queueMapBuildPoll(); }
+  catch(e){ m.error=e; }
+  paintMapBuildProgress();
+}
+function queueMapBuildPoll(){
+  const m=mapsState();
+  if(!mapsBuildState()?.running||m.buildPollTimer||m.buildPollRequest)return;
+  m.buildPollTimer=setTimeout(()=>{m.buildPollTimer=null;pollMapBuild();},1000);
+}
+async function pollMapBuild(){
+  const m=mapsState();if(m.buildPollRequest)return;
+  const original=mapsBuildState(); if(!original?.running)return;
+  const token=JSON.stringify([original.target,original.started_at]);
+  const request={};m.buildPollRequest=request;let finished=false;
+  try{
+    const reply=await fetchJson('/api/maps/build/state',true,10000);
+    if(!reply?.ok||typeof reply.build?.running!=='boolean')throw Error('Build status unavailable');
+    if(state.maps!==m||JSON.stringify([mapsBuildState()?.target,mapsBuildState()?.started_at])!==token)return;
+    if(JSON.stringify([reply.build.target,reply.build.started_at])!==token)throw Error('Build identity changed');
+    m.buildObservation=reply.build;m.buildPollError=null;finished=!reply.build.running;
+  }catch(e){m.buildPollError='Build progress is temporarily unavailable; showing the last observation.';}
+  finally{
+    if(m.buildPollRequest===request)m.buildPollRequest=null;
+    if(state.maps===m){
+      paintMapBuildProgress();queueMapBuildPoll();
+      if(finished)reloadMaps().then(()=>{if(state.view==='maps')render();});
+    }
+  }
+}
+
+/* ===========================================================================
+   CoT panel + map players
+   =========================================================================== */
+function cotEncCell(x){
+  if(x.encoding!=='takproto') return 'XML';
+  const c=x.corroboration||{};
+  if(c.verdict==='corroborated') return '<span class="good">wire ✓</span>';
+  if(c.verdict==='suspect') return '<span class="bad">wire ⚠</span>';
+  return '<span class="muted">wire …</span>';
+}
+function cotCorroborationNotice(ps){
+  const wire=ps.filter(x=>x.encoding==='takproto');
+  if(!wire.length) return '';
+  const suspect=wire.filter(x=>x.corroboration?.verdict==='suspect');
+  const ok=wire.filter(x=>x.corroboration?.verdict==='corroborated');
+  const pending=wire.length-suspect.length-ok.length;
+  if(suspect.length) return notice(
+    `${suspect.length} wire-decoded position(s) moved implausibly fast between reports. `
+    +`Treat those positions as unproven and send the unparsed samples on. `+esc(suspect[0].corroboration.note),'error');
+  if(ok.length&&!pending) return notice(
+    `Positions marked "wire ✓" were decoded from TAK Protocol messages without a schema, `
+    +`and their movement across ${ok[0].corroboration.reports}+ reports is consistent with a real track.`);
+  return notice(
+    `Positions marked "wire …" came from TAK Protocol messages. Their movement is being watched: `
+    +`after a few reports this will say whether the track behaves like a real one.`);
+}
+
+function cotPanel(){
+  const c=cotState(); const d=c.doc;
+  const ifs=c.ifaces||[];
+  const opts=ifs.map(i=>{
+    const tags=[]; if(!i.is_up) tags.push('DOWN');
+    if(i.is_device_link) tags.push('AIRCRAFT LINK');
+    else if(i.is_link_local) tags.push('link-local');
+    return `<option value="${esc(i.ip)}"${i.ip===c.iface?' selected':''}>`
+      +`${esc(i.ip)} — ${esc(i.name||i.description||'unnamed')}`
+      +`${tags.length?' ('+esc(tags.join(', '))+')':''}</option>`;
+  }).join('');
+  const running=!!d?.running;
+  let body='<p class="muted">Receive-only ATAK/CoT listener on this PC. It plots players on the map above and forwards each to the goggles; it never transmits to the network. Receiver-side CoT does not require this.</p>';
+  body+=`<button class="secondary" id="cotReceiverRefresh"${c.receiverBusy?' disabled':''}>READ RECEIVER COT STATUS</button>`;
+  if(c.receiverError)body+=notice(humanError(c.receiverError),'warn');
+  body+=`<div class="kv"><span>PC interface</span><span>`
+    +(ifs.length?`<select id="cotIface"${running?' disabled':''}>`
+        +`<option value="">ALL usable interfaces (recommended)</option>${opts}</select>`
+      :`<span class="muted">No IPv4 interface found on this host.</span>`)
+    +`</span></div>`;
+  body+=`<div class="kv"><label for="cotPort">PC UDP port</label><span>`
+    +`<input id="cotPort" type="number" min="1" max="65535" step="1" placeholder="6969" value="${esc(running?(d.config.port??6969):(c.port??''))}"${running?' disabled':''}>`
+    +`</span></div>`;
+  body+=`<label class="switch-row"><span>ENABLE PC COT LISTENER / FORWARDING</span>`
+    +`<input id="cotToggle" type="checkbox"${running?' checked':''}><i></i></label>`;
+  const cnt=(d&&d.counters)||{};
+  body+=kv('PC listener', running
+      ? val(`RECEIVING — ${(d.players||[]).length} player(s) on ${(d.config.joined||[]).length} interface(s)`,'good')
+      : val('OFF','muted'), false);
+  if(running&&!((d&&d.players)||[]).length){
+    const got=cnt.datagrams||0;
+    body+=kv('Datagrams seen',String(got),false);
+    if(!got){
+      body+=notice('Nothing is arriving on this interface. The group is '
+        +`${esc(d?.config?.group||'239.2.3.1')}:${d?.config?.port??6969}. `
+        +'Check the sender is on the same network and that the access point forwards multicast.','warn');
+    }else{
+      body+=kv('Accepted',String(cnt.accepted||0),false)+kv('Refused',String(cnt.refused||0),false);
+      const errs=Object.entries(cnt.errors||{});
+      if(errs.length) body+=kv('Why',errs.map(([k,v])=>`${k} ×${v}`).join(', '),false);
+      body+=notice('Datagrams are arriving and none became a player.','warn');
+    }
+  }
+  if(advancedOn()) body+=kv('Group',`${d?.config?.group||'239.2.3.1'}:${d?.config?.port??6969}`,false);
+  if(c.error) body+=notice(humanError(c.error),'error');
+  if(d?.error) body+=notice(humanError(d.error),'error');
+  if(running&&advancedOn()){
+    const ps=d.players||[];
+    body+=ps.length
+      ? `<table><thead><tr><th>CALLSIGN</th><th>AFFILIATION</th><th>TEAM</th><th>POSITION</th><th>AGE</th><th>ENC</th></tr></thead><tbody>`
+        +ps.map(x=>`<tr><td class="row-name">${esc(x.callsign)}</td>`
+          +`<td>${esc(x.affiliation||'—')}</td><td>${esc(x.team||'—')}</td>`
+          +`<td><code>${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}</code></td>`
+          +`<td>${x.age_seconds}s</td><td>${cotEncCell(x)}</td></tr>`).join('')
+        +`</tbody></table>`+cotCorroborationNotice(ps)
+      : `<p class="muted">No players yet.</p>`;
+    if(d.diagnosis) body+=notice(esc(d.diagnosis),d.diagnosis_level||'warn');
+    const fwd=d.forwarded_to_vrx;
+    if(fwd!==undefined) body+=kv('Sent to goggles',
+      (d.forward_errors?`<span class="bad">${d.forward_errors} failed</span> `:'')
+      +`${fwd} forwarded to <code>${esc(d.forward_target||'—')}</code>`,false);
+  }
+  return panel('CURSOR ON TARGET',body);
+}
+
+function cotDrawPlayers(){
+  const m=mapsState(), c=cotState();
+  if(!m.mapObj||!window.L) return;
+  const L=window.L; c.markers=c.markers||{}; const seen={};
+  for(const p of (c.doc?.players||[])){
+    seen[p.uid]=true;
+    const colour=p.affiliation==='HOSTILE'?'#ff5c5c':p.affiliation==='NEUTRAL'?'#6ddf6d'
+      :p.affiliation==='FRIEND'?'#4da3ff':'#d0b000';
+    const label=`${p.callsign}${p.team?' · '+p.team:''}`;
+    let mk=c.markers[p.uid];
+    if(mk){ mk.setLatLng([p.lat,p.lon]); }
+    else{
+      mk=L.circleMarker([p.lat,p.lon],{radius:6,color:colour,weight:2,fillOpacity:0.7});
+      mk.addTo(m.mapObj); c.markers[p.uid]=mk;
+      if(mk.on) mk.on('click',ev=>{
+        const cur=c.markers[p.uid]; if(!cur) return;
+        const ll=cur.getLatLng();
+        if(m.mapSetCentre) m.mapSetCentre(ll.lat,ll.lng);
+        if(m.mapObj) m.mapObj.panTo(ll);
+        if(ev&&ev.originalEvent&&L.DomEvent) L.DomEvent.stop(ev);
+      });
+    }
+    if(mk.bindTooltip) mk.bindTooltip(label,{permanent:false});
+  }
+  for(const uid of Object.keys(c.markers)){
+    if(!seen[uid]){ try{ c.markers[uid].remove(); }catch{} delete c.markers[uid]; }
+  }
+  mapsDrawAircraft(L,m);
+}
+
+function mapsDrawAircraft(L,m){
+  const air=m.doc?.aircraft;
+  if(!air?.available){ if(m.acMarker){ try{ m.acMarker.remove(); }catch{} m.acMarker=null; } return; }
+  const style={radius:7,color:'#4da3ff',weight:3,fillOpacity:air.fresh?0.85:0.0,opacity:air.fresh?1:0.55};
+  if(m.acMarker){ m.acMarker.setLatLng([air.lat,air.lon]); m.acMarker.setStyle(style); }
+  else{
+    m.acMarker=L.circleMarker([air.lat,air.lon],style).addTo(m.mapObj);
+    if(m.acMarker.on) m.acMarker.on('click',ev=>{
+      if(!m.acMarker) return; const ll=m.acMarker.getLatLng();
+      if(m.mapSetCentre) m.mapSetCentre(ll.lat,ll.lng);
+      if(m.mapObj) m.mapObj.panTo(ll);
+      if(ev&&ev.originalEvent&&L.DomEvent) L.DomEvent.stop(ev);
+    });
+  }
+  const age=Math.round((air.age_ms||0)/1000);
+  if(m.acMarker.bindTooltip) m.acMarker.bindTooltip(
+    `AIRCRAFT · ${air.source||'?'} · hdg ${Math.round(air.course_deg||0)}°`+(air.fresh?'':` · STALE ${age}s`),{permanent:false});
+}
+
+function bindCot(){
+  const c=cotState();
+  $('#cotReceiverRefresh')?.addEventListener('click',async()=>{
+    if(c.receiverBusy)return; c.receiverBusy=true; c.receiverError=null;
+    try{
+      const r=await fetch('/api/cot/receiver',{cache:'no-store'});
+      const d=await r.json();
+      if(!r.ok||d.ok===false)throw Error(d.message||d.error||'Receiver status unavailable');
+      c.receiver=d.vrx?.cot??null; c.receiverReadAt=Date.now();
+    }catch(error){ c.receiver=null; c.receiverError=error; }
+    finally{ c.receiverBusy=false; if(state.view==='maps')render(); }
+  });
+  const sel=$('#cotIface'); if(sel) sel.onchange=()=>{ c.iface=sel.value; };
+  const port=$('#cotPort'); if(port) port.oninput=()=>{ c.port=port.value; };
+  const btn=$('#cotToggle');
+  if(btn) btn.onchange=async()=>{
+    const running=!!c.doc?.running;
+    try{
+      if(running){
+        await fetch('/api/cot/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        for(const uid of Object.keys(c.markers||{})){ try{ c.markers[uid].remove(); }catch{} }
+        c.markers={};
+      }else{
+        if(port && !port.reportValidity()){ btn.checked=false; return; }
+        const r=await fetch('/api/cot/start',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({interface:c.iface,port:c.port})});
+        const d=await r.json();
+        if(!r.ok) throw Error(d.message||d.error||`${r.status}`);
+      }
+      c.error=null;
+    }catch(e){ await reloadCot(); c.error=e; render(); return; }
+    await reloadCot(); render();
+  };
+  if(state.cotTimer){ clearInterval(state.cotTimer); state.cotTimer=null; }
+  if(c.doc?.running){
+    state.cotTimer=setInterval(async()=>{
+      if(state.view!=='maps'){ clearInterval(state.cotTimer); state.cotTimer=null; return; }
+      await reloadCot(); cotDrawPlayers();
+    },2000);
+  }
+}
+
+function aircraftReadout(air){
+  if(!air||!air.available){
+    const why={ 'NO_RUNTIME_CONNECTION':'no receiver link (host-only builder)',
+                'NO_AIRCRAFT_FIX':'connected, but the aircraft has no GPS fix yet',
+                'MAP_STATUS_UNAVAILABLE':'the map engine is not reporting' };
+    return `<span class="muted">${esc(why[air?.reason]||'unavailable')}</span>`;
+  }
+  const age=Math.round((air.age_ms||0)/1000);
+  const pos=`${Number(air.lat).toFixed(6)}, ${Number(air.lon).toFixed(6)}`;
+  const det=`${air.source||'?'} · ${air.satellites??'?'} sats · hdg ${Math.round(air.course_deg||0)}°`;
+  return air.fresh
+    ? `<code class="good">${esc(pos)}</code> <span class="muted">${esc(det)}</span>`
+    : `<code class="bad">${esc(pos)}</code> <span class="bad">STALE ${age}s</span> <span class="muted">${esc(det)}</span>`;
+}
+
+/* ===========================================================================
+   Picker + form + estimate + build
+   =========================================================================== */
+function mapsPickerPanel(){
+  const m=mapsState();
+  const hostOnly=m.view==='packages';
+  const air=m.doc?.aircraft;
+  let body=`<div id="mapPick" style="height:300px;border:1px solid var(--line);border-radius:6px"></div>`;
+  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap;gap:8px">`
+    +`<input id="mapGoText" class="text-input" style="max-width:260px" placeholder="MGRS or lat, lon" value="${esc(m.goText||'')}">`
+    +`<button class="secondary" id="mapGoTo">GO</button>`
+    +`<button class="secondary" id="mapUseCentre">USE MAP CENTRE</button>`
+    +(hostOnly?'':`<button class="secondary" id="mapUseAircraft"${air?.available?'':' disabled'}>AIRCRAFT</button>`
+    +`<button class="secondary" id="mapFeedToggle">${m.doc?.engine_feed?.running?'STOP FEEDING GOGGLES':'FEED GOGGLES MAP'}</button>`)
+    +`<span class="muted" id="mapPickState"></span></div>`;
+  if(!hostOnly){
+    body+=`<div class="kv"><span>Aircraft</span><span>${aircraftReadout(air)}</span></div>`;
+    if(air?.advice && air.advice.quality!=='good' && air.advice.message)
+      body+= air.advice.quality==='none' ? notice(air.advice.message,'warn') : notice(air.advice.message);
+  }
+  if(m.goError) body+=notice(safeErr(m.goError),'error');
+  if(m.mapError) body+=notice(safeErr(m.mapError),'error');
+  else body+=notice('Click the map to set the centre, or drag the marker. The box is the area that will be packaged, drawn from the width and height below. The basemap is the source selected below, through the same URL the build uses — so gaps here are gaps in that provider.');
+  return panel('AREA',body);
+}
+
+function mapsRectBounds(L){
+  const f=mapsState().form;
+  if(String(f.lat).trim()===''||String(f.lon).trim()==='') return null;
+  const lat=Number(f.lat), lon=Number(f.lon);
+  if(!isFinite(lat)||!isFinite(lon)) return null;
+  if(Math.abs(lat)>90||Math.abs(lon)>180) return null;
+  const w=Number(f.width)||0; const h=Number(f.height||f.width)||0;
+  if(!(w>0&&h>0)) return null;
+  const dLat=(h/2)/110.574;
+  const dLon=(w/2)/(111.320*Math.max(0.01,Math.cos(lat*Math.PI/180)));
+  return L.latLngBounds([lat-dLat,lon-dLon],[lat+dLat,lon+dLon]);
+}
+
+async function initMapPicker(){
+  const m=mapsState();
+  const host=$('#mapPick'); if(!host) return;
+  let L;
+  try{ L=await loadLeaflet(); }
+  catch(e){ m.mapError=e; const s=$('#mapPickState'); if(s) s.textContent='map library unavailable'; return; }
+  if(!L||state.view!=='maps') return;
+  m.mapError=null;
+  const f=m.form;
+  const start=(isFinite(Number(f.lat))&&f.lat!=='')?[Number(f.lat),Number(f.lon)]:[39.8283,-98.5795];
+  const map=L.map(host,{attributionControl:true}).setView(start,(f.lat==='')?4:11);
+  m.mapObj=map;
+  const layer=L.tileLayer(`/api/maps/tile?source=${encodeURIComponent(f.source)}&z={z}&x={x}&y={y}`,
+    {maxZoom:20,attribution:esc(f.source)});
+  layer.addTo(map); m.mapLayer=layer;
+  let marker=null, rect=null;
+  const redraw=()=>{
+    const lat=Number(f.lat), lon=Number(f.lon);
+    if(f.lat!==''&&isFinite(lat)&&isFinite(lon)){
+      if(marker) marker.setLatLng([lat,lon]);
+      else{
+        marker=L.marker([lat,lon],{draggable:true}).addTo(map);
+        marker.on('dragend',()=>{ const c=marker.getLatLng(); setCentre(c.lat,c.lng); });
+      }
+    }
+    const b=mapsRectBounds(L);
+    if(b){ if(rect) rect.setBounds(b); else rect=L.rectangle(b,{color:'#4da3ff',weight:2,fillOpacity:0.08}).addTo(map); }
+    else if(rect){ rect.remove(); rect=null; }
+    const st=$('#mapPickState');
+    if(st) st.textContent=(f.lat==='')?'no centre set — click the map':`centre ${Number(f.lat).toFixed(5)}, ${Number(f.lon).toFixed(5)}`;
+  };
+  m.mapRedraw=redraw;
+  const setCentre=(lat,lon)=>{
+    f.lat=lat.toFixed(6); f.lon=lon.toFixed(6); f.mgrs='';
+    const la=$('#mapLat'), lo=$('#mapLon'), mg=$('#mapMgrs');
+    if(la) la.value=f.lat; if(lo) lo.value=f.lon; if(mg) mg.value='';
+    redraw();
+  };
+  m.mapSetCentre=setCentre;
+  map.on('click',e=>setCentre(e.latlng.lat,e.latlng.lng));
+  redraw();
+  if(m.view!=='packages')cotDrawPlayers();
+  setTimeout(()=>map.invalidateSize(),0);
+}
+
+function mapsFormPanel(){
+  const m=mapsState(); const f=m.form; const d=m.doc||{};
+  const srcs=Object.keys(d.sources||{});
+  const opts=srcs.map(n=>`<option value="${esc(n)}"${n===f.source?' selected':''}>${esc(n)}</option>`).join('');
+  const zopt=(sel,lo,hi)=>Array.from({length:hi-lo+1},(_,i)=>lo+i)
+    .map(z=>`<option value="${z}"${z===Number(sel)?' selected':''}>z${z}</option>`).join('');
+  let body=`<div class="kv"><span>Source</span><span><select id="mapSrc">${opts}</select></span></div>`
+    +`<div class="kv"><span>Centre — latitude</span><span><input id="mapLat" class="text-input" style="max-width:150px" value="${esc(f.lat)}" placeholder="40.0150"></span></div>`
+    +`<div class="kv"><span>Centre — longitude</span><span><input id="mapLon" class="text-input" style="max-width:150px" value="${esc(f.lon)}" placeholder="-105.2705"></span></div>`
+    +`<div class="kv"><span>…or MGRS</span><span><input id="mapMgrs" class="text-input" style="max-width:220px" value="${esc(f.mgrs)}" placeholder="13TDE7691529457"></span></div>`
+    +`<div class="kv"><span>Width (km)</span><span><input id="mapW" class="freq-input" style="max-width:90px" value="${esc(f.width)}"></span></div>`
+    +`<div class="kv"><span>Height (km, blank = square)</span><span><input id="mapH" class="freq-input" style="max-width:90px" value="${esc(f.height)}"></span></div>`
+    +`<div class="kv"><span>Minimum zoom</span><span><select id="mapZmin">${zopt(f.zmin,0,20)}</select></span></div>`
+    +`<div class="kv"><span>Maximum zoom</span><span><select id="mapZmax">${zopt(f.zmax,0,20)}</select></span></div>`
+    +`<div class="kv"><span>Size budget (MB)</span><span><input id="mapBudget" class="freq-input" style="max-width:110px" value="${esc(f.budget)}"></span></div>`
+    +`<div class="kv"><span>Package name (optional)</span><span><input id="mapName" class="text-input" style="max-width:260px" value="${esc(f.name)}"></span></div>`;
+  const est=m.est?.estimate;
+  if(est){
+    const mb=b=>`${(b/1048576).toFixed(b<10485760?1:0)} MB`;
+    const sm=est.sample||{}; const rb=est.rectangle?.bounds;
+    if(rb) body+=kv('Bounds',`${rb.south.toFixed(4)}, ${rb.west.toFixed(4)} → ${rb.north.toFixed(4)}, ${rb.east.toFixed(4)}`,false);
+    body+=kv('Zoom range',`z${est.zmin}–z${est.zmax}`,false);
+    body+=kv('Tiles per zoom',est.per_zoom.map(z=>`z${z.zoom}: ${z.tiles.toLocaleString()}`).join(' · '),false);
+    body+=kv('Total tiles',est.tiles.toLocaleString(),false);
+    body+=kv('Download',`${mb(est.download_bytes)} at ${(est.tile_bytes/1024).toFixed(1)} KB per tile `
+      +(est.measured?'(measured from this source)':'(assumed — press ESTIMATE to measure)'),false);
+    body+=kv('Final .sqlite',`${mb(est.sqlite_bytes)} — tiles plus ${((est.sqlite_overhead_ratio-1)*100).toFixed(1)}% measured SQLite overhead`,false);
+    const dep=est.deployment;
+    if(dep&&m.view!=='packages') body+=notice(esc(dep.message)+' '+esc(dep.scope),
+      dep.level==='over_ceiling'?'error':(dep.level==='ok'?'':'warn'));
+    if(sm.note) body+=notice(esc(sm.note), sm.finding==='no_coverage'?'error':(sm.measured?'':'warn'));
+  }
+  body+=notice(`The budget limits tile downloads for this PC build; it is not receiver free space. Longest side is capped at ${d.max_side_km??100} km.`,'warn');
+  if(advancedOn()){
+    body+=notice('Press ESTIMATE to size the area against the real provider: measured tile sizes across the bundled sources run from under 1 KB to ~98 KB, so a package is not predictable from its area alone.');
+    body+=noticeDetail('Tiles are stored only if they are 256×256 JPEG or PNG, which is what the MAX renderer accepts. Anything else is REJECTED and counted — never resized, because a stretched tile draws a plausible, wrong map.');
+  }
+  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+    +`<button class="secondary" id="mapEstimate">ESTIMATE</button>`
+    +`<button class="action" id="mapBuild"${m.est?.budget?.fits?'':' disabled'}>BUILD PACKAGE</button></div>`;
+  return panel('NEW MAP',body);
+}
+
+function mapsEstimatePanel(){
+  const m=mapsState(); const e=m.est; if(!e) return '';
+  const est=e.estimate, b=e.budget;
+  const warn=(e.rectangle.warnings||[]).length;
+  const verdict = b.fits ? (warn?val('PASS — WITH WARNINGS','warnc'):val('PASS','good')) : val('FAIL — OVER BUDGET','bad');
+  let body=kv('Result',verdict,false)
+    +kv('Size',`${(est.bytes/1048576).toFixed(1)} MB of a ${(b.budget_bytes/1048576).toFixed(0)} MB budget · ${est.tiles.toLocaleString()} tiles`,false);
+  if(!b.fits) body+=notice(`Over by ${(b.over_by_bytes/1048576).toFixed(0)} MB — ${b.advice}.`,'error');
+  (e.rectangle.warnings||[]).forEach(w=>{ body+=notice(w,'warn'); });
+  body+=`<div class="toolbar" style="justify-content:flex-start">`
+    +`<button class="secondary" id="estDetails">${m.estOpen?'HIDE DETAILS':'DETAILS'}</button></div>`;
+  if(m.estOpen){
+    body+=kv('Centre',`${e.rectangle.centre.lat.toFixed(5)}, ${e.rectangle.centre.lon.toFixed(5)}`)
+      +kv('Centre (MGRS)',e.centre_mgrs)+kv('Area',`${e.rectangle.width_km} × ${e.rectangle.height_km} km`,false);
+    body+=`<table><thead><tr><th>ZOOM</th><th>TILES</th><th>SIZE</th></tr></thead><tbody>`
+      +est.per_zoom.map(r=>`<tr><td><code>z${r.zoom}</code></td><td>${r.tiles.toLocaleString()}</td>`
+        +`<td>${(r.bytes/1048576).toFixed(1)} MB</td></tr>`).join('')+`</tbody></table>`;
+  }
+  return panel('ESTIMATE',body);
+}
+
+function mapsBuildPanel(){
+  const b=mapsBuildState(); if(!b) return '';
+  if(!b.running&&!b.result&&!b.error) return '';
+  const bpct=(b.tiles_total>0)?Math.min(100,Math.round((b.stored||0)/b.tiles_total*100)):null;
+  let body=kv('State',b.running
+      ?`${b.phase||'FETCHING'} — ${b.stored??0}${b.tiles_total>0?` / ${b.tiles_total}`:''} tiles`+(bpct!=null?` (${bpct}%)`:'')
+      :(b.error?'FAILED':'COMPLETE'),false);
+  if(b.running) body+=`<div class="toolbar" style="justify-content:flex-start"><button class="secondary" id="mapCancel">CANCEL</button></div>`;
+  if(b.error) body+=notice(humanError(b.error.message||b.error.code),'error');
+  if(mapsState().buildPollError)body+=kv('Progress observation',mapsState().buildPollError,false);
+  if(!advancedOn()){
+    if(b.result) body+=kv('Built',`${b.target||'—'} · ${(b.result.file_bytes/1048576).toFixed(2)} MB`,false);
+    return panel('BUILD',body);
+  }
+  body+=kv('Target',b.target||'—')+kv('Tiles stored',b.stored??0)+kv('Tiles missing',b.missing??0)+kv('Bytes',(b.bytes??0).toLocaleString());
+  if(b.result){
+    body+=kv('File',`${(b.result.file_bytes/1048576).toFixed(2)} MB`,false)+kv('SHA-256',b.result.sha256)
+      +kv('Zooms stored',Object.entries(b.result.zooms||{}).map(([z,n])=>`z${z}:${n}`).join('  '))
+      +kv('Requested zooms',`z${b.result.requested_zoom_min}–z${b.result.requested_zoom_max}`,false)
+      +kv('Formats detected',Object.entries(b.result.formats_detected||{}).map(([k,v])=>`${k}:${v}`).join(', '));
+    if(b.result.zoom_max!==b.result.requested_zoom_max)
+      body+=notice('The stored zoom range is narrower than requested — the provider had no tiles at the top level.','warn');
+  }
+  return panel('BUILD',body);
+}
+
+function mapsLibraryPanel(){
+  const m=mapsState(); const d=m.doc||{}; const pkgs=d.packages||[]; const ovs=d.overlays||[];
+  let body=kv('Directory',d.directory||'—')+kv('Tile sources',pkgs.length)+kv('Overlays',ovs.length)
+    +kv('Total on this PC',`${((d.packages_bytes||0)/1048576).toFixed(1)} MB`,false);
+  body+=notice('Load ONE tile source (the base map), then load or unload OVERLAYS on top of it. Tile sources are .sqlite map packages; overlays are KMZ/KML.');
+  body+=`<h3>TILE SOURCES</h3>`;
+  body+=pkgs.length
+    ? `<table><thead><tr><th>NAME</th><th>KIND</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th></tr></thead><tbody>`
+      +pkgs.map(p=>`<tr><td class="row-name">${esc(p.name)}</td><td>${valText(val('TILE SOURCE','muted'))}</td>`
+        +`<td>${esc(p.source||'—')}${p.imported?' <span class="muted">· imported</span>':''}</td>`
+        +`<td><code>${p.zoom_min!=null?`z${p.zoom_min}–z${p.zoom_max}`:'—'}</code></td>`
+        +`<td>${p.tiles??'—'}</td><td>${(p.bytes/1048576).toFixed(2)} MB</td></tr>`).join('')
+      +`</tbody></table>`
+    : '<div class="empty">NO TILE SOURCES YET</div>';
+  body+=notice(`The total above is MEASURED — it is what these files occupy on this PC. ${d.device?.note||''}`,'warn');
+  body+=`<div class="toolbar" style="justify-content:flex-start">`
+    +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="path to a .sqlite tile store" value="${esc(m.importPath||'')}">`
+    +`<button class="secondary" id="mapImportBrowse">BROWSE…</button>`
+    +`<button class="action" id="mapImport"${m.importBusy?' disabled':''}>${m.importBusy?'IMPORTING…':'IMPORT MAP'}</button></div>`;
+  body+=notice('Import a map built elsewhere, or a native ATAK/OSMdroid cached map (.sqlite). The file is validated and copied into the library; the original is left untouched.');
+  if(m.importError) body+=notice(humanError(m.importError.message||m.importError),'error');
+  if(m.importResult) body+=notice(`Imported “${esc(m.importResult.source?.name||m.importResult.path||'map')}” — ${m.importResult.tiles_stored} tiles, z${m.importResult.zoom_min}–z${m.importResult.zoom_max}.`,'');
+  body+=`<h3>ADD A GRG TO AN EXISTING MAP</h3>`;
+  body+=notice('Bake the GRG into a basemap copy. Originals stay unchanged; no redownload. Rebuild to remove the GRG.');
+  body+=`<div class="toolbar" style="gap:12px;margin:12px 0">`
+    +`<input class="text-input" id="mapOverlayPath" placeholder="Path to a raster .kmz or .kml GRG" value="${esc(m.overlayPath||'')}"${m.overlayBusy?' disabled':''}>`
+    +`<button class="secondary" id="mapOverlayBrowse"${m.overlayBusy?' disabled':''}>BROWSE…</button>`
+    +`<button class="secondary" id="mapGrgInspect"${m.overlayBusy?' disabled':''}>CHECK GRG PLACEMENT</button></div>`;
+  body+=`<div class="toolbar" style="gap:12px;margin:12px 0">`
+    +`<label>Base map <select id="mapGrgBase">${pkgs.map(p=>`<option value="${esc(p.name)}"${m.grgBase===p.name?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`
+    +`<label>New map name <input id="mapGrgName" value="${esc(m.grgName||'')}" placeholder="Basemap_with_GRG"></label>`
+    +`<button class="action" id="mapGrgFlatten"${!pkgs.length||m.overlayBusy||mapsBuildState()?.running?' disabled':''}>CREATE COMPOSITE MAP</button></div>`;
+  body+=notice('Raster GRGs only; existing tiles/zooms. Vector/linked KML and date-line crossings are unsupported.');
+  if(m.grgPreview){
+    const b=m.grgPreview.bounds;
+    body+=kv('GRG bounds',`${b.south.toFixed(6)}, ${b.west.toFixed(6)} → ${b.north.toFixed(6)}, ${b.east.toFixed(6)}`,false);
+    body+=m.grgPreview.images.map(i=>kv(i.name,`${i.width} × ${i.height} px · ${Math.round(i.opacity*100)}% opacity`,false)).join('');
+  }
+  if(m.overlayError)body+=notice(humanError(m.overlayError.message||m.overlayError),'error');
+  if(ovs.length)body+=`<details><summary>PREVIOUSLY IMPORTED OVERLAY RECORDS</summary>`
+    +notice('Old records are not maps. Select the source KMZ/KML above.')
+    +ovs.map(o=>kv(o.name,'Import record only',false)).join('')+'</details>';
+  if(pkgs.length) body+=`<div class="toolbar" style="justify-content:flex-start"><button class="secondary" id="mapClearLocal">CLEAR LOCAL PACKAGES…</button></div>`;
+  return panel('PACKAGE LIBRARY',body);
+}
+
+/* ===========================================================================
+   Deploy (receiver-dependent -> degrades to RECEIVER_REQUIRED)
+   =========================================================================== */
+const DEPLOY_STAGE_BLURB={
+  'validating':'Checking every tile is drawable, before anything leaves this PC.',
+  'starting map server':'Bringing up the package server on this PC.',
+  'serving':'Package server is up. The aircraft fetches from here.',
+  'transferring':'The unit is downloading the package or verifying an existing copy.',
+  'verifying':'The unit is checking the SHA-256 it received.',
+  'activating':'Package accepted. Waiting for the renderer to pick it up.',
+  'renderer active':'The unit reports it is drawing this map.'
+};
+function deployStageList(job){
+  const stages=job?.stages||[];
+  if(!stages.length) return '';
+  const cur=stages.indexOf(job.stage);
+  const failedAt=job?.error?stages.indexOf(job.error.stage):-1;
+  return `<table><tbody>`+stages.map((st,i)=>{
+    let mark='·', cls='muted';
+    if(failedAt>=0&&i===failedAt){ mark='✕'; cls='bad'; }
+    else if(failedAt>=0&&i<failedAt){ mark='✓'; cls='good'; }
+    else if(failedAt<0&&job.deployed){ mark='✓'; cls='good'; }
+    else if(failedAt<0&&i<cur){ mark='✓'; cls='good'; }
+    else if(failedAt<0&&i===cur&&job.running){ mark='▸'; cls=''; }
+    else if(failedAt<0&&i===cur){ mark='✓'; cls='good'; }
+    return `<tr><td class="${cls}" style="width:2em">${mark}</td><td class="row-name">${esc(st.toUpperCase())}</td>`
+      +`<td class="muted">${esc(DEPLOY_STAGE_BLURB[st]||'')}</td></tr>`;
+  }).join('')+`</tbody></table>`;
+}
+function deployResultPanel(r){
+  let b=kv('Map',r.name)+kv('Projection',r.projection,false)
+    +kv('Zoom',r.zoom_min!=null?`z${r.zoom_min}–z${r.zoom_max}`:'—',false)
+    +kv('Tiles',r.tiles??'—',false)+kv('Package size',`${(r.bytes/1048576).toFixed(2)} MB`,false);
+  if(r.slot) b+=kv('Slot',String(r.slot),false);
+  b+=kv('SHA-256',r.sha256)+kv('Served from',r.served_from||'—')
+    +kv('Renderer',r.renderer==='ACTIVE'?val('ACTIVE','good'):val(r.renderer||'—','bad'),false);
+  return b;
+}
+
+function mapsDeployPanel(){
+  const m=mapsState(), dp=deployState(), job=dp.job;
+  const pkgs=m.doc?.packages||[];
+  const busy=!!job?.running;
+  const opts=pkgs.map(p=>`<option value="${esc(p.name)}"${p.name===dp.name?' selected':''}>${esc(p.name)} — ${(p.bytes/1048576).toFixed(1)} MB</option>`).join('');
+  let body=`<div class="kv"><span>Package</span><span><select id="depPkg"${busy?' disabled':''}>`
+    +`<option value="">— choose —</option>${opts}</select></span></div>`;
+  const v=m.doc?.vrx;
+  body+=notice('Deploying a dataset to a receiver, and reading its live map state, are performed by the Ascent Control host. The standalone widget builds packages on this PC and prints the manual deploy steps.','warn');
+  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+    +`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`
+    +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
+    +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
+    +`</div>`;
+  if(dp.clearResult) body+=notice(dp.clearResult,'');
+  body+=kv('Mapster on VRX', v?.widget_active?val('ON SCREEN','good')
+      :(!v?.connected?val('HOST-ONLY (no receiver link here)','muted'):val(v.renderer||'IDLE','warnc')),false);
+  if(v && !v.connected && v.reason) body+=notice(v.reason);
+  if(job&&(job.running||job.error)){
+    if(job.map_server_running) body+=kv('Serving from',`${job.map_server_root} · port ${job.map_server_port}`);
+    body+=deployStageList(job);
+  }
+  if(job?.error){
+    body+=notice(`FAILED AT ${String(job.error.stage||'?').toUpperCase()} — ${job.error.code}: ${job.error.message}`,'error');
+  }else if(job?.deployed&&job.result){
+    body+=notice('MAP LOADED on the receiver.','');
+    if(advancedOn()) body+=deployResultPanel(job.result);
+  }
+  if(dp.error) body+=notice(humanError(dp.error),'error');
+  if(dp.showManual){
+    const pl=dp.manual;
+    body+=notice('Manual fallback. These commands put a built package onto a receiver from a root shell.','warn');
+    if(pl) body+=`<table><thead><tr><th>#</th><th>WHERE</th><th>COMMAND</th></tr></thead><tbody>`
+      +pl.steps.map(st=>`<tr><td class="row-name">${st.n}</td><td>${esc(st.where)}</td><td><pre style="margin:0">${esc(st.command)}</pre></td></tr>`).join('')
+      +`</tbody></table>`;
+  }
+  return panel('DEPLOY TO VRX',body);
+}
+
+function bindDeploy(){
+  const dp=deployState();
+  const sel=$('#depPkg');
+  if(sel) sel.onchange=()=>{ dp.name=sel.value; dp.job=null; dp.manual=null; dp.clearResult=null; render(); };
+  const go=$('#depGo');
+  if(go) go.onclick=async()=>{
+    if(!dp.name){ dp.error='Choose a package first.'; render(); return; }
+    dp.error=null;
+    try{ dp.job=await post('/api/maps/deploy',{name:dp.name}); render(); pollDeploy(); }
+    catch(e){ dp.error=e; render(); }
+  };
+  $('#depRemove')?.addEventListener('click',async()=>{
+    dp.error=null; dp.clearResult=null;
+    try{ await post('/api/maps/clear',{delete_files:true}); }
+    catch(e){ dp.error=e; }
+    render();
+  });
+  const mb=$('#depManual');
+  if(mb) mb.onclick=async()=>{
+    dp.showManual=!dp.showManual; dp.error=null;
+    if(dp.showManual&&dp.name&&!dp.manual){
+      try{ dp.manual=await post('/api/maps/deploy-plan',{name:dp.name}); }
+      catch(e){ dp.error=e; }
+    }
+    render();
+  };
+}
+async function pollDeploy(){
+  const dp=deployState();
+  if(dp.polling) return;
+  const observation={};dp.polling=observation;
+  try{
+    for(;;){
+      await new Promise(r=>setTimeout(r,700));
+      const job=await fetchJson('/api/maps/deploy',true,10000);
+      if(!job||typeof job.running!=='boolean')break;
+      dp.job=job;dp.error=null;
+      if(state.view==='maps')render();
+      if(!dp.job.running) break;
+    }
+  }catch(e){ dp.error=e;if(state.view==='maps')render(); }
+  finally{ if(dp.polling===observation)dp.polling=false; }
+}
+
+/* ===========================================================================
+   Map storage (receiver-dependent)
+   =========================================================================== */
+function mapStoragePanel(){
+  const st=state.mapStorage;
+  if(st===null&&!state.mapStorageLoading){ state.mapStorageLoading=true; refreshMapStorage(); }
+  if(!st) return '';
+  if(!st.reachable) return panel('MAP STORAGE',notice(st.reason||'Receiver storage is not reachable.','warn'));
+  const gb=b=>b>=1073741824?(b/1073741824).toFixed(1)+' GB':(b/1048576).toFixed(0)+' MB';
+  let b='';
+  (st.stores||[]).forEach(x=>{ b+=kv(x.kind+(x.is_sd?'':' (built in)'),gb(x.free_bytes)+' free of '+gb(x.total_bytes),false); });
+  return panel('MAP STORAGE',b||notice('No storage reported.','warn'));
+}
+async function refreshMapStorage(){
+  try{
+    const response=await fetch('/api/maps/storage',{cache:'no-store'});
+    state.mapStorage=await response.json();
+  }catch(error){ state.mapStorage={reachable:false,reason:'Storage could not be read.'}; }
+  finally{
+    state.mapStorageLoading=false;
+    if(state.view==='maps'){ const el=$('#mapStorageReadout'); if(el) el.innerHTML=mapStoragePanel(); }
+  }
+}
+
+/* ===========================================================================
+   RC zoom (configure/observe; receiver-dependent for apply)
+   =========================================================================== */
+function rcZoomReadout(z){
+  const source=z?.source_status||{}, binding=z?.binding||{}, bridge=z?.bridge_result;
+  const engine=z?.engine_observation;
+  const controls={off:'Off',configured_off:'Saved; control off',waiting_input:'Waiting for input',watching:'Watching selected source',
+    runtime_unavailable:'Receiver status unavailable',unconfigured:'Not configured',unavailable_or_pending:'Awaiting engine configuration acceptance'};
+  let body=kv('SOURCE',binding.source||'Not saved',false)+kv('CHANNEL',binding.channel?`CH${binding.channel}`:'Not saved',false)
+    +kv('CONTROL STATUS',controls[z?.control_state]||z?.control_state||'Unknown',false)
+    +kv('Control owner',z?.owner||'Unknown',false)
+    +kv('Bridge send result',z?.owner==='vrx_map_engine'?'Receiver engine control':bridge?.state||'Not sent',false)
+    +kv('Engine zoom observation',engine?.state==='observed'?'observed':'Not observed; file ACK is not engine acceptance',false);
+  if(source.code) body+=notice(esc(source.code)+': '+esc(source.message||''),'warn');
+  if(z?.last_error) body+=notice(humanError(z.last_error),'warn');
+  return body;
+}
+function rcZoomPanel(){
+  const z=state.rcZoom;
+  if(!z) return panel('MAP ZOOM FROM AN RC CHANNEL',loadingValues());
+  const b=state.rcZoomDraft||z.binding||{source:'aircraft_crsf'};
+  const mode=(state.rcZoomDraft&&state.rcZoomMode)||(b.zoom_min!=null?'range':'switch');
+  const aircraft=['aircraft_crsf','aircraft_mavlink'].includes(b.source);
+  const enabled=b.enabled??z.enabled_saved??false;
+  let body=`<div id="rcZoomReadout">${rcZoomReadout(z)}</div>`;
+  if(state.rcZoomFeedback) body+=notice(state.rcZoomFeedback);
+  if(state.rcZoomError) body+=notice(humanError(state.rcZoomError),'error');
+  body+=`<div class="kv"><span>CHANNEL</span><span><select id="rcCh">`
+    +Array.from({length:16},(_,i)=>`<option value="${i+1}"${(b.channel||7)===i+1?' selected':''}>${i+1}</option>`).join('')
+    +`</select></span></div>`;
+  body+=`<div class="kv"><span>SOURCE</span><span><select id="rcSrc">`
+    +`<option value="aircraft_crsf"${b.source==='aircraft_crsf'?' selected':''}>Aircraft CRSF — VRX serial RX mirror</option>`
+    +`<option value="aircraft_mavlink"${b.source==='aircraft_mavlink'?' selected':''}>Aircraft MAVLink — VRX serial RX mirror</option>`
+    +`<option value="self"${b.source==='self'?' selected':''}>Host-generated CRSF channels (LIVE)</option>`
+    +`<option value="observed"${b.source==='observed'?' selected':''}>Observed MSP_RC (OSD stream; optional)</option>`
+    +`</select></span></div>`;
+  body+=`<div class="kv"><span>Control type</span><span><select id="rcMode">`
+    +`<option value="switch"${mode==='switch'?' selected':''}>Switch — a zoom per position</option>`
+    +`<option value="range"${mode==='range'?' selected':''}>Dial or slider — zoom across its travel</option>`
+    +`</select></span></div>`;
+  if(mode==='range'){
+    const lo=b.zoom_min??12, hi=b.zoom_max??18;
+    body+=`<div class="kv"><span>Zoom at one end</span><span><input class="text-input" id="rcZmin" style="max-width:90px" value="${esc(lo)}"></span></div>`
+      +`<div class="kv"><span>Zoom at the other</span><span><input class="text-input" id="rcZmax" style="max-width:90px" value="${esc(hi)}"></span></div>`;
+  } else {
+    const bands=(b.bands&&b.bands.length?b.bands:[{min:172,max:600,zoom:12},{min:601,max:1300,zoom:15},{min:1301,max:1811,zoom:18}]);
+    body+=`<table><thead><tr><th>POSITION</th><th>CHANNEL RANGE (CRSF TICKS)</th><th>ZOOM</th></tr></thead><tbody>`
+      +bands.map((x,i)=>`<tr><td>${['LOW','MIDDLE','HIGH'][i]||i+1}</td><td><code>${x.min}–${x.max}</code></td>`
+        +`<td><input class="text-input" data-rcband="${i}" style="max-width:80px" value="${esc(x.zoom)}"></td></tr>`).join('')
+      +`</tbody></table>`;
+  }
+  if(aircraft) body+=`<label class="switch-row"><span>Enable RC zoom</span><input type="checkbox" role="switch" id="rcEnabled"${enabled?' checked':''}><i></i></label>`;
+  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+    +(aircraft?`<button class="action" id="rcApply"${z.target?'':' disabled'}>APPLY TO RECEIVER</button>`:
+    `<button class="action" id="rcSave">SAVE HOST SESSION</button>`
+    +`<button class="secondary" id="rcStart"${z.running||!z.binding?' disabled':''}>START HOST SESSION</button>`
+    +`<button class="secondary" id="rcStop"${z.running||z.enabled_saved?'':' disabled'}>STOP HOST SESSION</button>`)+`</div>`;
+  body+=notice('Apply saves aircraft RC zoom on the VRX; it requires a connected receiver, which the Ascent Control host provides. Host sources require the host RC stream.','warn');
+  return panel('MAP ZOOM FROM AN RC CHANNEL',body);
+}
+async function reloadRcZoom(){
+  try{ const next=await fetchJson('/api/rc-zoom',true); if(!next.error) state.rcZoom=next; }
+  catch(e){ state.rcZoomError=e; }
+}
+function bindRcZoom(){
+  const z=state.rcZoom; if(!z) return;
+  const act=async fn=>{
+    if(state.rcZoomBusy) return;
+    state.rcZoomBusy=true; state.rcZoomError=null; state.rcZoomFeedback=null;
+    try{ await fn(); }catch(e){ state.rcZoomError=e; }
+    finally{ state.rcZoomBusy=false; render(); }
+  };
+  const collect=()=>{
+    const mode=(($('#rcMode')||{}).value)||state.rcZoomMode||'switch';
+    const source=$('#rcSrc').value;
+    const base={channel:Number($('#rcCh').value),source,
+      enabled:['aircraft_crsf','aircraft_mavlink'].includes(source)?($('#rcEnabled')?.checked??false):true,
+      system_id:1,component_id:1,port:0};
+    if(mode==='range') return {...base,zoom_min:Number($('#rcZmin')?.value??12),zoom_max:Number($('#rcZmax')?.value??18)};
+    const edges=[[172,600],[601,1300],[1301,1811]];
+    return {...base,bands:$$('[data-rcband]').map((el,i)=>({min:edges[i][0],max:edges[i][1],zoom:Number(el.value)}))};
+  };
+  for(const id of ['rcEnabled','rcCh','rcSrc','rcMode','rcZmin','rcZmax'])
+    $('#'+id)?.addEventListener('change',()=>{state.rcZoomDraft=collect();state.rcZoomDirty=true;state.rcZoomMode=$('#rcMode').value;render();});
+  $$('[data-rcband]').forEach(el=>el.addEventListener('change',()=>{state.rcZoomDraft=collect();state.rcZoomDirty=true;}));
+  $('#rcApply')?.addEventListener('click',()=>act(async()=>{
+    const target=z.target;
+    if(!target) throw Error('Read the selected receiver before applying RC zoom.');
+    state.rcZoom=await post('/api/rc-zoom',{action:'apply',binding:collect(),expected_target:target});
+    state.rcZoomDraft=null;state.rcZoomDirty=false;
+  }));
+  $('#rcSave')?.addEventListener('click',()=>act(async()=>{
+    state.rcZoom=await post('/api/rc-zoom',{action:'set',binding:collect()});
+    state.rcZoomDraft=null;state.rcZoomDirty=false;
+    state.rcZoomFeedback='Configuration saved for this host session; control is off.';
+  }));
+  $('#rcStart')?.addEventListener('click',()=>act(async()=>{ state.rcZoom=await post('/api/rc-zoom',{action:'start'}); }));
+  $('#rcStop')?.addEventListener('click',()=>act(async()=>{ state.rcZoom=await post('/api/rc-zoom',{action:'stop'}); }));
+}
+
+/* ===========================================================================
+   Page assembly
+   =========================================================================== */
+function renderMaps(){
+  const m=mapsState();
+  const hostOnly=m.view==='packages';
+  queueMapBuildPoll();
+  let out=pageHead('MAPSTER');
+  if(!m.doc&&m.error){
+    out+=notice(humanError(m.error),'error');
+    out+=notice('The map source list is read from the bundled ATAK customMapSource XML and from your own save directory. Nothing here needs a device.');
+    out+=`<div class="toolbar" style="justify-content:flex-start"><button class="secondary" id="mapRetry">RETRY</button></div>`;
+    $('#content').innerHTML=out;
+    const r=$('#mapRetry'); if(r) r.onclick=()=>{ mapsState().error=null; reloadMaps().then(render); };
+    return;
+  }
+  if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
+  if(m.error) out+=notice(humanError(m.error),'error');
+  if(!hostOnly)out+=panel('MAPSTER SOFTWARE','<p>The Ascent Control host owns INSTALL / UPDATE / LOAD / SHOW-HIDE on a receiver. This standalone widget configures map datasets and RC zoom.</p><button class="secondary" id="mapsterEngineInstall">ABOUT MAPSTER SOFTWARE</button>');
+  const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
+  out+=`<div class="toolbar" style="justify-content:flex-start"><div class="segmented segmented-3">`
+    +modeBtn('packages','MAP BUILDER')+modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT')+`</div></div>`;
+  if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
+  if(m.view==='layout'){
+    out+=notice('Widget geometry and display profiles are edited in the Ascent Control host (Widget Layout), where Mapster and Picker are placed together. The standalone widget does not carry that editor.');
+    $('#content').innerHTML=out; bindMapsView(); return;
+  }
+  out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
+  out+=mapsEstimatePanel();
+  out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
+  if(!hostOnly){ out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`; out+=mapsDeployPanel(); out+=rcZoomPanel(); }
+  out+=mapsLibraryPanel();
+  if(!hostOnly)out+=cotPanel();
+  $('#content').innerHTML=out;
+  bindMapsView();
+  bindMaps();
+  if(!hostOnly){ bindDeploy(); bindRcZoom(); }
+  if(!hostOnly&&!state.rcZoom && !state.rcZoomLoading){
+    state.rcZoomLoading=true;
+    reloadRcZoom().then(render).finally(()=>{state.rcZoomLoading=false;});
+  }
+}
+
+function bindMapsView(){
+  $$('[data-mapsview]').forEach(b=>b.addEventListener('click',()=>{
+    mapsState().view=b.dataset.mapsview; reloadMaps().then(render); render();
+  }));
+}
+
+function bindMaps(){
+  const m=mapsState(); const f=m.form;
+  if(m.mapObj){ try{ m.mapObj.remove(); }catch{} m.mapObj=null; m.mapRedraw=null; m.mapSetCentre=null; }
+  initMapPicker();
+  if(m.view!=='packages'){
+    bindCot();
+    if(!cotState().doc&&!cotState().error) reloadCot().then(()=>{ if(state.view==='maps') render(); });
+  }
+  $('#mapsterEngineInstall')?.addEventListener('click',openWidgetManager);
+  const sync=()=>{
+    f.lat=$('#mapLat')?.value??f.lat; f.lon=$('#mapLon')?.value??f.lon;
+    f.width=$('#mapW')?.value??f.width; f.height=$('#mapH')?.value??f.height;
+    if(m.mapRedraw) m.mapRedraw();
+  };
+  ['#mapW','#mapH','#mapLat','#mapLon'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('input',sync); });
+  $('#mapSrc')?.addEventListener('change',()=>{
+    f.source=$('#mapSrc').value;
+    if(m.mapLayer&&m.mapObj) m.mapLayer.setUrl(`/api/maps/tile?source=${encodeURIComponent(f.source)}&z={z}&x={x}&y={y}`);
+  });
+  $('#mapUseCentre')?.addEventListener('click',()=>{
+    if(!m.mapObj||!m.mapSetCentre) return;
+    const c=m.mapObj.getCenter(); m.mapSetCentre(c.lat,c.lng);
+  });
+  $('#mapUseAircraft')?.addEventListener('click',()=>{
+    const air=m.doc?.aircraft; if(!air?.available||!m.mapSetCentre) return;
+    m.mapSetCentre(air.lat,air.lon);
+    if(m.mapObj) m.mapObj.setView([air.lat,air.lon],m.mapObj.getZoom());
+  });
+  $('#mapFeedToggle')?.addEventListener('click',async()=>{
+    const running=m.doc?.engine_feed?.running;
+    const route=running?'/api/maps/aircraft/feed-engine/stop':'/api/maps/aircraft/feed-engine/start';
+    try{ await post(route,{}); }catch(e){ m.mapError=e; }
+    await reloadMaps(); render();
+  });
+  const goTo=async()=>{
+    const text=$('#mapGoText')?.value?.trim()||'';
+    m.goText=text; m.goError=null;
+    if(!text){ m.goError='Enter an MGRS grid reference or a "lat, lon" pair.'; render(); return; }
+    try{ const r=await post('/api/maps/resolve-point',{text});
+      if(m.mapSetCentre){ m.mapSetCentre(r.lat,r.lon); m.mapObj?.setView([r.lat,r.lon],13); } }
+    catch(e){ m.goError=e; }
+    render();
+  };
+  $('#mapGoTo')?.addEventListener('click',goTo);
+  $('#mapGoText')?.addEventListener('keydown',e=>{ if(e.key==='Enter') goTo(); });
+  const read=()=>{
+    f.source=$('#mapSrc')?.value??f.source;
+    f.lat=$('#mapLat')?.value??''; f.lon=$('#mapLon')?.value??'';
+    f.mgrs=$('#mapMgrs')?.value??''; f.width=$('#mapW')?.value??f.width;
+    f.height=$('#mapH')?.value??''; f.zmin=$('#mapZmin')?.value??f.zmin;
+    f.zmax=$('#mapZmax')?.value??f.zmax; f.budget=$('#mapBudget')?.value??f.budget;
+    f.name=$('#mapName')?.value??'';
+    const body={source:f.source,width_km:Number(f.width),zmin:Number(f.zmin),zmax:Number(f.zmax),budget_mb:Number(f.budget)};
+    if(f.height) body.height_km=Number(f.height);
+    if(f.mgrs.trim()) body.mgrs=f.mgrs.trim();
+    else { body.lat=Number(f.lat); body.lon=Number(f.lon); }
+    if(f.name.trim()) body.name=f.name.trim();
+    return body;
+  };
+  $('#estDetails')?.addEventListener('click',()=>{ m.estOpen=!m.estOpen; render(); });
+  $('#mapEstimate')?.addEventListener('click',async()=>{
+    m.error=null; m.estOpen=false;
+    try{ m.est=await post('/api/maps/estimate',read()); }catch(e){ m.error=e; m.est=null; } render();
+  });
+  $('#mapBuild')?.addEventListener('click',async()=>{
+    m.error=null;
+    try{ m.buildObservation=await post('/api/maps/build',{...read(),apply:true});
+      m.buildPollError=null;queueMapBuildPoll();render(); await reloadMaps(); }
+    catch(e){ m.error=e; } render();
+  });
+  if($('#mapCancel'))$('#mapCancel').onclick=cancelMapBuild;
+  $('#mapClearLocal')?.addEventListener('click',async()=>{
+    const pkgs=m.doc?.packages||[];
+    const total=(m.doc?.packages_bytes||0)/1048576;
+    if(!confirm(`Delete ${pkgs.length} package(s) totalling ${total.toFixed(1)} MB from this PC?\n\n`
+      +pkgs.map(p=>`  ${p.name}  ${(p.bytes/1048576).toFixed(1)} MB`).join('\n')
+      +`\n\nThis removes local files only. Nothing on a VRX is touched.`)) return;
+    try{ const r=await post('/api/maps/delete',{confirm:true});
+      if(r.failed?.length) m.error=Error(`${r.failed.length} file(s) could not be removed.`);
+      await reloadMaps(); }
+    catch(e){ m.error=e } render();
+  });
+  $('#mapImportPath')?.addEventListener('input',e=>{ m.importPath=e.target.value; });
+  $('#mapImportBrowse')?.addEventListener('click',async()=>{
+    m.importError=null;
+    try{ const r=await post('/api/maps/import/browse',{}); if(r&&r.ok&&r.path) m.importPath=r.path; }
+    catch(e){ m.importError=e; }
+    render(); $('#mapImportPath')?.focus();
+  });
+  $('#mapImport')?.addEventListener('click',async()=>{
+    const path=($('#mapImportPath')?.value||'').trim();
+    if(!path){ m.importError=Error('Choose a .sqlite file to import.'); render(); return; }
+    m.importBusy=true; m.importError=null; m.importResult=null; render();
+    try{ const r=await post('/api/maps/import',{path}); m.importResult=r.imported; m.importPath=''; await reloadMaps(); }
+    catch(e){ m.importError=e; }
+    m.importBusy=false; render();
+  });
+  $('#mapOverlayPath')?.addEventListener('input',e=>{m.overlayPath=e.target.value;m.grgPreview=null;});
+  $('#mapGrgBase')?.addEventListener('change',e=>{m.grgBase=e.target.value;});
+  $('#mapGrgName')?.addEventListener('input',e=>{m.grgName=e.target.value;});
+  $('#mapOverlayBrowse')?.addEventListener('click',async()=>{
+    m.overlayError=null;
+    try{const r=await post('/api/maps/import-overlay/browse',{}); if(r?.path){m.overlayPath=r.path;m.grgPreview=null;}}
+    catch(e){m.overlayError=e;}render();
+  });
+  $('#mapGrgInspect')?.addEventListener('click',async()=>{
+    m.overlayBusy=true;m.overlayError=null;render();
+    try{m.grgPreview=await post('/api/maps/grg/preview',{path:m.overlayPath||''});}
+    catch(e){m.overlayError=e;}m.overlayBusy=false;render();
+  });
+  $('#mapGrgFlatten')?.addEventListener('click',async()=>{
+    const base=$('#mapGrgBase')?.value,name=$('#mapGrgName')?.value;
+    m.grgBase=base;m.grgName=name;m.overlayError=null;m.overlayBusy=true;render();
+    try{const r=await post('/api/maps/grg/flatten',{path:m.overlayPath||'',base,name,apply:true});
+      m.buildObservation=r.build;queueMapBuildPoll();}
+    catch(e){m.overlayError=e;}m.overlayBusy=false;render();
+  });
+}
+
+/* ---- status line + boot -------------------------------------------------- */
+async function pollStatus(){
+  const line=$('#status');
+  try{
+    const r=await fetch('/status',{signal:AbortSignal.timeout(3000)});
+    if(!r.ok) throw new Error('status');
+    const info=await r.json();
+    if(line) line.textContent=`Mapster ${info.version} · ${info.map_server?'serving':'idle'}${info.cot?' · CoT listening':''}`;
+    if(line) delete line.dataset.state;
+  }catch{ if(line){ line.textContent='Monitor unavailable.'; line.dataset.state='error'; } }
+  finally{ setTimeout(pollStatus,4000); }
+}
+
+function boot(){
+  const theme=$('#view-theme');
+  if(theme) theme.addEventListener('change',()=>{ document.documentElement.dataset.theme=theme.value; });
+  $('#advanced')?.addEventListener('change',()=>render());
+  render();
+  pollStatus();
+}
+
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot);
+else boot();
