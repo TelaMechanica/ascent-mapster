@@ -412,9 +412,9 @@ function mapsPickerPanel(){
   const m=mapsState();
   const hostOnly=m.view==='packages';
   const air=m.doc?.aircraft;
-  let body=`<div id="mapPick" style="height:300px;border:1px solid var(--line);border-radius:6px"></div>`;
-  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap;gap:8px">`
-    +`<input id="mapGoText" class="text-input" style="max-width:260px" placeholder="MGRS or lat, lon" value="${esc(m.goText||'')}">`
+  let body=`<div id="mapPick"></div>`;
+  body+=`<div class="toolbar">`
+    +`<input id="mapGoText" class="text-input" placeholder="MGRS or lat, lon" value="${esc(m.goText||'')}">`
     +`<button class="secondary" id="mapGoTo">GO</button>`
     +`<button class="secondary" id="mapUseCentre">USE MAP CENTRE</button>`
     +(hostOnly?'':`<button class="secondary" id="mapUseAircraft"${air?.available?'':' disabled'}>AIRCRAFT</button>`
@@ -496,15 +496,15 @@ function mapsFormPanel(){
   const zopt=(sel,lo,hi)=>Array.from({length:hi-lo+1},(_,i)=>lo+i)
     .map(z=>`<option value="${z}"${z===Number(sel)?' selected':''}>z${z}</option>`).join('');
   let body=`<div class="kv"><span>Source</span><span><select id="mapSrc">${opts}</select></span></div>`
-    +`<div class="kv"><span>Centre — latitude</span><span><input id="mapLat" class="text-input" style="max-width:150px" value="${esc(f.lat)}" placeholder="40.0150"></span></div>`
-    +`<div class="kv"><span>Centre — longitude</span><span><input id="mapLon" class="text-input" style="max-width:150px" value="${esc(f.lon)}" placeholder="-105.2705"></span></div>`
-    +`<div class="kv"><span>…or MGRS</span><span><input id="mapMgrs" class="text-input" style="max-width:220px" value="${esc(f.mgrs)}" placeholder="13TDE7691529457"></span></div>`
-    +`<div class="kv"><span>Width (km)</span><span><input id="mapW" class="freq-input" style="max-width:90px" value="${esc(f.width)}"></span></div>`
-    +`<div class="kv"><span>Height (km, blank = square)</span><span><input id="mapH" class="freq-input" style="max-width:90px" value="${esc(f.height)}"></span></div>`
+    +`<div class="kv"><span>Centre — latitude</span><span><input id="mapLat" class="text-input" value="${esc(f.lat)}" placeholder="40.0150"></span></div>`
+    +`<div class="kv"><span>Centre — longitude</span><span><input id="mapLon" class="text-input" value="${esc(f.lon)}" placeholder="-105.2705"></span></div>`
+    +`<div class="kv"><span>…or MGRS</span><span><input id="mapMgrs" class="text-input" value="${esc(f.mgrs)}" placeholder="13TDE7691529457"></span></div>`
+    +`<div class="kv"><span>Width (km)</span><span><input id="mapW" class="freq-input" value="${esc(f.width)}"></span></div>`
+    +`<div class="kv"><span>Height (km, blank = square)</span><span><input id="mapH" class="freq-input" value="${esc(f.height)}"></span></div>`
     +`<div class="kv"><span>Minimum zoom</span><span><select id="mapZmin">${zopt(f.zmin,0,20)}</select></span></div>`
     +`<div class="kv"><span>Maximum zoom</span><span><select id="mapZmax">${zopt(f.zmax,0,20)}</select></span></div>`
-    +`<div class="kv"><span>Size budget (MB)</span><span><input id="mapBudget" class="freq-input" style="max-width:110px" value="${esc(f.budget)}"></span></div>`
-    +`<div class="kv"><span>Package name (optional)</span><span><input id="mapName" class="text-input" style="max-width:260px" value="${esc(f.name)}"></span></div>`;
+    +`<div class="kv"><span>Size budget (MB)</span><span><input id="mapBudget" class="freq-input" value="${esc(f.budget)}"></span></div>`
+    +`<div class="kv"><span>Package name (optional)</span><span><input id="mapName" class="text-input" value="${esc(f.name)}"></span></div>`;
   const est=m.est?.estimate;
   if(est){
     const mb=b=>`${(b/1048576).toFixed(b<10485760?1:0)} MB`;
@@ -526,7 +526,7 @@ function mapsFormPanel(){
     body+=notice('Press ESTIMATE to size the area against the real provider: measured tile sizes across the bundled sources run from under 1 KB to ~98 KB, so a package is not predictable from its area alone.');
     body+=noticeDetail('Tiles are stored only if they are 256×256 JPEG or PNG, which is what the MAX renderer accepts. Anything else is REJECTED and counted — never resized, because a stretched tile draws a plausible, wrong map.');
   }
-  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+  body+=`<div class="toolbar">`
     +`<button class="secondary" id="mapEstimate">ESTIMATE</button>`
     +`<button class="action" id="mapBuild"${m.est?.budget?.fits?'':' disabled'}>BUILD PACKAGE</button></div>`;
   return panel('NEW MAP',body);
@@ -541,7 +541,7 @@ function mapsEstimatePanel(){
     +kv('Size',`${(est.bytes/1048576).toFixed(1)} MB of a ${(b.budget_bytes/1048576).toFixed(0)} MB budget · ${est.tiles.toLocaleString()} tiles`,false);
   if(!b.fits) body+=notice(`Over by ${(b.over_by_bytes/1048576).toFixed(0)} MB — ${b.advice}.`,'error');
   (e.rectangle.warnings||[]).forEach(w=>{ body+=notice(w,'warn'); });
-  body+=`<div class="toolbar" style="justify-content:flex-start">`
+  body+=`<div class="toolbar">`
     +`<button class="secondary" id="estDetails">${m.estOpen?'HIDE DETAILS':'DETAILS'}</button></div>`;
   if(m.estOpen){
     body+=kv('Centre',`${e.rectangle.centre.lat.toFixed(5)}, ${e.rectangle.centre.lon.toFixed(5)}`)
@@ -560,7 +560,7 @@ function mapsBuildPanel(){
   let body=kv('State',b.running
       ?`${b.phase||'FETCHING'} — ${b.stored??0}${b.tiles_total>0?` / ${b.tiles_total}`:''} tiles`+(bpct!=null?` (${bpct}%)`:'')
       :(b.error?'FAILED':'COMPLETE'),false);
-  if(b.running) body+=`<div class="toolbar" style="justify-content:flex-start"><button class="secondary" id="mapCancel">CANCEL</button></div>`;
+  if(b.running) body+=`<div class="toolbar"><button class="secondary" id="mapCancel">CANCEL</button></div>`;
   if(b.error) body+=notice(humanError(b.error.message||b.error.code),'error');
   if(mapsState().buildPollError)body+=kv('Progress observation',mapsState().buildPollError,false);
   if(!advancedOn()){
@@ -594,7 +594,7 @@ function mapsLibraryPanel(){
       +`</tbody></table>`
     : '<div class="empty">NO TILE SOURCES YET</div>';
   body+=notice(`The total above is MEASURED — it is what these files occupy on this PC. ${d.device?.note||''}`,'warn');
-  body+=`<div class="toolbar" style="justify-content:flex-start">`
+  body+=`<div class="toolbar">`
     +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="path to a .sqlite tile store" value="${esc(m.importPath||'')}">`
     +`<button class="secondary" id="mapImportBrowse">BROWSE…</button>`
     +`<button class="action" id="mapImport"${m.importBusy?' disabled':''}>${m.importBusy?'IMPORTING…':'IMPORT MAP'}</button></div>`;
@@ -603,11 +603,11 @@ function mapsLibraryPanel(){
   if(m.importResult) body+=notice(`Imported “${esc(m.importResult.source?.name||m.importResult.path||'map')}” — ${m.importResult.tiles_stored} tiles, z${m.importResult.zoom_min}–z${m.importResult.zoom_max}.`,'');
   body+=`<h3>ADD A GRG TO AN EXISTING MAP</h3>`;
   body+=notice('Bake the GRG into a basemap copy. Originals stay unchanged; no redownload. Rebuild to remove the GRG.');
-  body+=`<div class="toolbar" style="gap:12px;margin:12px 0">`
+  body+=`<div class="toolbar map-file-actions">`
     +`<input class="text-input" id="mapOverlayPath" placeholder="Path to a raster .kmz or .kml GRG" value="${esc(m.overlayPath||'')}"${m.overlayBusy?' disabled':''}>`
     +`<button class="secondary" id="mapOverlayBrowse"${m.overlayBusy?' disabled':''}>BROWSE…</button>`
     +`<button class="secondary" id="mapGrgInspect"${m.overlayBusy?' disabled':''}>CHECK GRG PLACEMENT</button></div>`;
-  body+=`<div class="toolbar" style="gap:12px;margin:12px 0">`
+  body+=`<div class="toolbar map-file-actions">`
     +`<label>Base map <select id="mapGrgBase">${pkgs.map(p=>`<option value="${esc(p.name)}"${m.grgBase===p.name?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`
     +`<label>New map name <input id="mapGrgName" value="${esc(m.grgName||'')}" placeholder="Basemap_with_GRG"></label>`
     +`<button class="action" id="mapGrgFlatten"${!pkgs.length||m.overlayBusy||mapsBuildState()?.running?' disabled':''}>CREATE COMPOSITE MAP</button></div>`;
@@ -621,7 +621,7 @@ function mapsLibraryPanel(){
   if(ovs.length)body+=`<details><summary>PREVIOUSLY IMPORTED OVERLAY RECORDS</summary>`
     +notice('Old records are not maps. Select the source KMZ/KML above.')
     +ovs.map(o=>kv(o.name,'Import record only',false)).join('')+'</details>';
-  if(pkgs.length) body+=`<div class="toolbar" style="justify-content:flex-start"><button class="secondary" id="mapClearLocal">CLEAR LOCAL PACKAGES…</button></div>`;
+  if(pkgs.length) body+=`<div class="toolbar"><button class="secondary" id="mapClearLocal">CLEAR LOCAL PACKAGES…</button></div>`;
   return panel('PACKAGE LIBRARY',body);
 }
 
@@ -650,7 +650,7 @@ function deployStageList(job){
     else if(failedAt<0&&i<cur){ mark='✓'; cls='good'; }
     else if(failedAt<0&&i===cur&&job.running){ mark='▸'; cls=''; }
     else if(failedAt<0&&i===cur){ mark='✓'; cls='good'; }
-    return `<tr><td class="${cls}" style="width:2em">${mark}</td><td class="row-name">${esc(st.toUpperCase())}</td>`
+    return `<tr><td class="${cls} deploy-step-marker">${mark}</td><td class="row-name">${esc(st.toUpperCase())}</td>`
       +`<td class="muted">${esc(DEPLOY_STAGE_BLURB[st]||'')}</td></tr>`;
   }).join('')+`</tbody></table>`;
 }
@@ -674,7 +674,7 @@ function mapsDeployPanel(){
   const v=m.doc?.vrx;
   const rt=state.vrxRuntime;
   body+=notice('Deploy a built dataset to the configured receiver over its runtime bridge. Installing the Mapster engine software on a receiver is the Ascent Control host (Widget Manager); this sends map datasets to a receiver that already has it.','warn');
-  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+  body+=`<div class="toolbar">`
     +`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`
     +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
     // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
@@ -701,7 +701,7 @@ function mapsDeployPanel(){
         :val(rt?.reason?'NO RECEIVER':(rt?.probe?.error||'NOT CONNECTED'),'muted')),false);
   if(rt?.reason) body+=notice(rt.reason);
   else if(rt?.probe&&!rt.probe.reachable&&rt.probe.message) body+=notice(humanError(rt.probe.message),'warn');
-  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+  body+=`<div class="toolbar">`
     +`<button class="secondary" id="rtConnect"${state.vrxRuntimeBusy?' disabled':''}>CONNECT RUNTIME</button>`
     +`<button class="secondary" id="rtDisconnect"${!linked||state.vrxRuntimeBusy?' disabled':''}>DISCONNECT</button>`
     +`<button class="secondary" id="rtProbe"${state.vrxRuntimeBusy?' disabled':''}>PROBE</button>`
@@ -722,7 +722,7 @@ function mapsDeployPanel(){
     const pl=dp.manual;
     body+=notice('Manual fallback. These commands put a built package onto a receiver from a root shell.','warn');
     if(pl) body+=`<table><thead><tr><th>#</th><th>WHERE</th><th>COMMAND</th></tr></thead><tbody>`
-      +pl.steps.map(st=>`<tr><td class="row-name">${st.n}</td><td>${esc(st.where)}</td><td><pre style="margin:0">${esc(st.command)}</pre></td></tr>`).join('')
+      +pl.steps.map(st=>`<tr><td class="row-name">${st.n}</td><td>${esc(st.where)}</td><td><pre class="deploy-step-command">${esc(st.command)}</pre></td></tr>`).join('')
       +`</tbody></table>`;
   }
   return panel('DEPLOY TO VRX',body);
@@ -913,17 +913,17 @@ function rcZoomPanel(){
     +`</select></span></div>`;
   if(mode==='range'){
     const lo=b.zoom_min??12, hi=b.zoom_max??18;
-    body+=`<div class="kv"><span>Zoom at one end</span><span><input class="text-input" id="rcZmin" style="max-width:90px" value="${esc(lo)}"></span></div>`
-      +`<div class="kv"><span>Zoom at the other</span><span><input class="text-input" id="rcZmax" style="max-width:90px" value="${esc(hi)}"></span></div>`;
+    body+=`<div class="kv"><span>Zoom at one end</span><span><input class="text-input" id="rcZmin" value="${esc(lo)}"></span></div>`
+      +`<div class="kv"><span>Zoom at the other</span><span><input class="text-input" id="rcZmax" value="${esc(hi)}"></span></div>`;
   } else {
     const bands=(b.bands&&b.bands.length?b.bands:[{min:172,max:600,zoom:12},{min:601,max:1300,zoom:15},{min:1301,max:1811,zoom:18}]);
     body+=`<table><thead><tr><th>POSITION</th><th>CHANNEL RANGE (CRSF TICKS)</th><th>ZOOM</th></tr></thead><tbody>`
       +bands.map((x,i)=>`<tr><td>${['LOW','MIDDLE','HIGH'][i]||i+1}</td><td><code>${x.min}–${x.max}</code></td>`
-        +`<td><input class="text-input" data-rcband="${i}" style="max-width:80px" value="${esc(x.zoom)}"></td></tr>`).join('')
+        +`<td><input class="text-input" data-rcband="${i}" value="${esc(x.zoom)}"></td></tr>`).join('')
       +`</tbody></table>`;
   }
   if(aircraft) body+=`<label class="switch-row"><span>Enable RC zoom</span><input type="checkbox" role="switch" id="rcEnabled"${enabled?' checked':''}><i></i></label>`;
-  body+=`<div class="toolbar" style="justify-content:flex-start;flex-wrap:wrap">`
+  body+=`<div class="toolbar">`
     +(aircraft?`<button class="action" id="rcApply"${z.target?'':' disabled'}>APPLY TO RECEIVER</button>`:
     `<button class="action" id="rcSave">SAVE HOST SESSION</button>`
     +`<button class="secondary" id="rcStart"${z.running||!z.binding?' disabled':''}>START HOST SESSION</button>`
@@ -982,7 +982,7 @@ function renderMaps(){
   if(!m.doc&&m.error){
     out+=notice(humanError(m.error),'error');
     out+=notice('The map source list is read from the bundled ATAK customMapSource XML and from your own save directory. Nothing here needs a device.');
-    out+=`<div class="toolbar" style="justify-content:flex-start"><button class="secondary" id="mapRetry">RETRY</button></div>`;
+    out+=`<div class="toolbar"><button class="secondary" id="mapRetry">RETRY</button></div>`;
     $('#content').innerHTML=out;
     const r=$('#mapRetry'); if(r) r.onclick=()=>{ mapsState().error=null; reloadMaps().then(render); };
     return;
@@ -991,7 +991,7 @@ function renderMaps(){
   if(m.error) out+=notice(humanError(m.error),'error');
   if(!hostOnly)out+=panel('MAPSTER SOFTWARE','<p>The Ascent Control host owns INSTALL / UPDATE of the Mapster engine software on a receiver (the private, hash-pinned payload and the GlassesUI relaunch). Once a receiver carries it, this standalone widget LOADS and CLEARS map datasets, selects stored maps, reads status and drives RC zoom against the configured receiver.</p><button class="secondary" id="mapsterEngineInstall">ABOUT MAPSTER SOFTWARE</button>');
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
-  out+=`<div class="toolbar" style="justify-content:flex-start"><div class="segmented segmented-3">`
+  out+=`<div class="toolbar"><div class="segmented segmented-3">`
     +modeBtn('packages','MAP BUILDER')+modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT')+`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
   if(m.view==='layout'){

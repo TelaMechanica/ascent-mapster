@@ -147,3 +147,14 @@ label { color:var(--muted); font:700 10px var(--mono); letter-spacing:.03em; dis
 
 /* leaflet basemap contrast on light theme */
 .leaflet-container { background:var(--surface); }
+
+#mapPick { height: 300px; border: 1px solid var(--line); border-radius: 6px; }
+#mapGoText, #mapName { max-width: 260px; }
+#mapLat, #mapLon { max-width: 150px; }
+#mapMgrs { max-width: 220px; }
+#mapW, #mapH, #rcZmin, #rcZmax { max-width: 90px; }
+#mapBudget { max-width: 110px; }
+[data-rcband] { max-width: 80px; }
+.map-file-actions { gap: 12px; margin: 12px 0; }
+.deploy-step-marker { width: 2em; }
+.deploy-step-command { margin: 0; }
