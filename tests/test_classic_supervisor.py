@@ -105,3 +105,27 @@ def test_classic_supervisor_update_keeps_control_records_in_sync(monkeypatch):
             package.supervisor_update_plan({**original, name: b'tampered'}, candidate)
     with pytest.raises(ValueError, match='candidate differs'):
         package.supervisor_update_plan(original, b'tampered')
+
+
+def test_classic_unload_plan_preserves_shared_bridge(monkeypatch):
+    import json
+
+    tools = Path(__file__).resolve().parents[1] / 'tools'
+    monkeypatch.syspath_prepend(str(tools))
+    import verify_classic_receiver_package as package
+
+    profile = {'device_name': 'Ascent_VRX', 'firmware': 'Ascent_G_Gnd_19_2_14'}
+    identity = {**profile, 'serial_number': 'fixture-classic'}
+    manifest = json.dumps({'receiver_profile': profile}).encode()
+    monkeypatch.setattr(package, 'verify', lambda _: {'receiver-components.json': manifest})
+    inventory = {**package.SHARED_REQUIREMENTS, **package.COMPONENTS}
+    assert package.receiver_unload_plan(Path('fixture.zip'), identity, inventory) == (
+        'ascent_map_engine',
+    )
+    absent = {**inventory, 'ascent_map_engine': None}
+    assert package.receiver_unload_plan(Path('fixture.zip'), identity, absent) == ()
+    for name in ('ascent_map_engine', 'ascent_runtime_bridge', 'native-start.sh'):
+        with pytest.raises(ValueError, match=name):
+            package.receiver_unload_plan(Path('fixture.zip'), identity, {**inventory, name: 'foreign'})
+    with pytest.raises(ValueError, match='profile differs'):
+        package.receiver_unload_plan(Path('fixture.zip'), {**identity, 'serial_number': ''}, inventory)

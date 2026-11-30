@@ -69,3 +69,8 @@ launcher, manifest and checksum list. It produces a coordinated set of three
 replacement files, labels the result as an unqualified lifecycle candidate,
 and preserves the other payload checksums. A receiver adapter must still
 apply and verify the set as one transaction.
+
+The offline unload planner uses the same verified inventory and emits a removal
+candidate only for the Classic Mapster engine. The shared bridge stays in
+place for Picker. The receiver adapter must set the supervisor's unload marker
+and verify the engine has stopped before removing its executable.

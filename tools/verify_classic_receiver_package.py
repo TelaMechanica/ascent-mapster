@@ -53,6 +53,19 @@ def supervisor_update_plan(observed: dict, supervisor: bytes) -> dict:
 def receiver_install_plan(path: Path, identity: dict, observed: dict) -> dict:
     """Return ordered component writes from an inventory bound by the caller."""
     payload = verify(path)
+    _validate_receiver_inventory(payload, identity, observed)
+    return {name: payload[f'payload/{name}'] for name in COMPONENTS if observed[name] is None}
+
+
+def receiver_unload_plan(path: Path, identity: dict, observed: dict) -> tuple[str, ...]:
+    """List only the installed Mapster-owned executable eligible for removal."""
+    payload = verify(path)
+    _validate_receiver_inventory(payload, identity, observed)
+    engine = 'ascent_map_engine'
+    return (engine,) if observed[engine] is not None else ()
+
+
+def _validate_receiver_inventory(payload: dict, identity: dict, observed: dict) -> None:
     profile = json.loads(payload['receiver-components.json'])['receiver_profile']
     serial = identity.get('serial_number')
     if (not isinstance(serial, str) or not serial.strip()
@@ -66,7 +79,6 @@ def receiver_install_plan(path: Path, identity: dict, observed: dict) -> dict:
     for name, digest in COMPONENTS.items():
         if observed[name] not in (None, digest):
             raise ValueError(f'Unreviewed Classic receiver component: {name}')
-    return {name: payload[f'payload/{name}'] for name in COMPONENTS if observed[name] is None}
 
 
 def verify(path: Path) -> dict:
