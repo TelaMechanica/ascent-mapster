@@ -674,10 +674,12 @@ function mapsDeployPanel(){
     +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
     // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
     +`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`
+    +`<button class="secondary" id="depShow"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
     +`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`
     +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
     +`</div>`;
   if(dp.clearResult) body+=notice(dp.clearResult,'');
+  if(dp.showOverlayResult) body+=notice(dp.showOverlayResult,'');
   if(dp.cotResult) body+=notice(dp.cotResult,dp.cotResultCls||'');
   body+=kv('Mapster on VRX', v?.widget_active?val('ON SCREEN','good')
       :(!v?.connected?val('NOT CONNECTED','muted')
@@ -742,6 +744,16 @@ function bindDeploy(){
       dp.job=null; }
     catch(e){ dp.error=e; }
     await reloadMaps(); render();
+  });
+  $('#depShow')?.addEventListener('click',async()=>{
+    if(dp.overlayBusy)return;
+    dp.overlayBusy=true; dp.error=null; dp.showOverlayResult=null; render();
+    try{
+      const result=await post('/api/maps/show-overlay',{});
+      if(result?.ok!==true)throw Error(result?.message||'The receiver did not confirm the overlay.');
+      dp.showOverlayResult=result.message||'The receiver confirmed the overlay is attached.';
+    }catch(e){ dp.error=e; }
+    finally{ dp.overlayBusy=false; await reloadMaps(); render(); }
   });
   // (c) CHECK VRX -- explicit map-status read (connects on demand, then reports).
   $('#depCheck')?.addEventListener('click',async()=>{
