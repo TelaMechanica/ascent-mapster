@@ -682,7 +682,8 @@ function mapsDeployPanel(){
     +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
     // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
     +`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`
-    +`<button class="secondary" id="depShow"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
+    +`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
+    +`<button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`
     +`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`
     +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
     +`</div>`;
@@ -754,16 +755,17 @@ function bindDeploy(){
     catch(e){ dp.error=e; }
     await reloadMaps(); render();
   });
-  $('#depShow')?.addEventListener('click',async()=>{
+  document.querySelectorAll('[data-map-overlay]').forEach(button=>button.addEventListener('click',async()=>{
+    const action=button.dataset.mapOverlay;
     if(dp.overlayBusy)return;
     dp.overlayBusy=true; dp.error=null; dp.showOverlayResult=null; render();
     try{
-      const result=await post('/api/maps/show-overlay',{});
+      const result=await post(`/api/maps/${action}-overlay`,{});
       if(result?.ok!==true)throw Error(result?.message||'The receiver did not confirm the overlay.');
-      dp.showOverlayResult=result.message||'The receiver confirmed the overlay is attached.';
+      dp.showOverlayResult=result.message||(action==='hide'?'Map visibility saved as hidden.':'The receiver confirmed the overlay is attached.');
     }catch(e){ dp.error=e; }
     finally{ dp.overlayBusy=false; await reloadMaps(); render(); }
-  });
+  }));
   // (c) CHECK VRX -- explicit map-status read (connects on demand, then reports).
   $('#depCheck')?.addEventListener('click',async()=>{
     dp.error=null;
