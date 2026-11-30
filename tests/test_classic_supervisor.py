@@ -306,6 +306,7 @@ def test_classic_unload_transaction_preserves_shared_payload(tmp_path, monkeypat
     host = Path(__file__).resolve().parents[1] / 'host'
     monkeypatch.syspath_prepend(str(host))
     import mapster_classic_unload as unload
+    import mapster_classic_load as load
 
     root = tmp_path / 'native'
     root.mkdir()
@@ -331,6 +332,8 @@ def test_classic_unload_transaction_preserves_shared_payload(tmp_path, monkeypat
         'UNLOADED_MANIFEST': sha256(unloaded[0]).hexdigest(), 'UNLOADED_CHECKSUMS': sha256(unloaded[1]).hexdigest(),
     }.items():
         monkeypatch.setattr(unload, key, value)
+        if key != 'PROC':
+            monkeypatch.setattr(load, key, value)
     (root / 'manifest.json').write_bytes(loaded[0])
     (root / 'payload.sha256').write_bytes(loaded[1])
     command = ['sh', '-c', unload.unload_command()]
@@ -362,6 +365,32 @@ def test_classic_unload_transaction_preserves_shared_payload(tmp_path, monkeypat
     assert (root / 'manifest.json').read_bytes() == unloaded[0]
     assert (root / 'payload.sha256').read_bytes() == unloaded[1]
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_REMOVED'
+
+    staging = tmp_path / 'staging'
+    staging.mkdir()
+    monkeypatch.setattr(load, 'STAGING', str(staging))
+    (staging / 'manifest.json').write_bytes(loaded[0])
+    (staging / 'payload.sha256').write_bytes(loaded[1])
+    engine = staging / 'ascent_map_engine'
+    engine.write_bytes(b'tampered engine')
+    restore = ['sh', '-c', load.restore_command()]
+    assert subprocess.run(restore, capture_output=True).returncode != 0
+    assert marker.exists()
+    assert (root / 'payload.sha256').read_bytes() == unloaded[1]
+    engine.write_bytes(payload['ascent_map_engine'])
+    assert subprocess.run(restore, capture_output=True, env=env).returncode != 0
+    assert marker.exists()
+    assert not (root / 'ascent_map_engine').exists()
+    assert (root / 'manifest.json').read_bytes() == unloaded[0]
+    assert (root / 'payload.sha256').read_bytes() == unloaded[1]
+    assert subprocess.check_output(restore, text=True).strip() == 'MAPSTER_CLASSIC_RESTORED'
+    assert not marker.exists()
+    assert (root / 'ascent_map_engine').read_bytes() == payload['ascent_map_engine']
+    assert (root / 'ascent_map_engine').stat().st_mode & 0o111
+    assert (root / 'manifest.json').read_bytes() == loaded[0]
+    assert (root / 'payload.sha256').read_bytes() == loaded[1]
+    assert picker.read_bytes() == payload[picker.name]
+    assert subprocess.check_output(restore, text=True).strip() == 'MAPSTER_CLASSIC_RESTORED'
 
 
 def test_classic_unload_worker_through_ac_reviewed_runner(tmp_path):

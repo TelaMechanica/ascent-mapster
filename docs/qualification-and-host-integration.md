@@ -105,3 +105,9 @@ Build the Classic unload worker with
 `python -m tools.build_classic_status_program classic-unload.zip --action unload`.
 The archive includes the worker's inventory module dependency. Its exact
 command approval is separate from the status worker's read-only approval.
+
+The Classic restore command accepts a staged engine and exact loaded control
+records. It verifies the unloaded state, restores the engine and records,
+then clears the marker so the supervisor can start the engine. The receiver
+adapter must stage these files through the verified session and confirm the
+engine starts. Host tests cover tampered staging, rollback and retry.
