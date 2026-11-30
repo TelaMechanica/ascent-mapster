@@ -36,6 +36,7 @@ FILES = (
     'host/map_rc_control.py',
     'host/map_rc_source.py',
     'host/map_service.py',
+    'host/mapster_lifecycle.py',
     'host/mapster_storage.py',
     'host/native_rc_observer.py',
     'host/runtime_readiness.py',

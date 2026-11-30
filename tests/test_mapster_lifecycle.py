@@ -93,3 +93,21 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
     assert (tmp_path / 'stopped').exists() == (condition == 'running')
     if condition == 'interrupted':
         assert result['error'] == 'MAPSTER_REMOVAL_UNCONFIRMED'
+
+
+def test_standalone_archive_supplies_the_receiver_lifecycle_module(tmp_path):
+    import os
+    from zipfile import ZipFile
+
+    from tools.build_mapster_widget import build
+
+    bundle = tmp_path / 'mapster.zip'
+    build(bundle, source_tree=True)
+    with ZipFile(bundle) as archive:
+        archive.extractall(tmp_path / 'package')
+    host = tmp_path / 'package' / 'host'
+    result = subprocess.run([
+        sys.executable, '-I', '-B', '-c',
+        'import sys; sys.path.insert(0, sys.argv[1]); import widget_server', str(host),
+    ], env={**os.environ, 'MAPSTER_DATA_DIR': str(tmp_path / 'data')}, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr.decode()
