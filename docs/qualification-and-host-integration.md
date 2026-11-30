@@ -28,17 +28,23 @@ cover these routes with synthetic inputs and a simulated receiver bridge.
 
 Dataset deployment requires a loaded receiver runtime. The private Mapster bench
 draft includes the standalone desktop ZIP and separate MAX receiver ZIP. Its
-`ascent-mapster-sdk-bench-3b311ef.zip` asset collects the desktop and receiver
-packages for Windows AC+ publish 4029, built from `3b311ef`, along with the three
-SDK lifecycle descriptors and a checksum inventory.
+`ascent-mapster-sdk-bench-7b23bf4.zip` asset collects the desktop and receiver
+packages for Windows AC+ publish 4031, built from `7b23bf4`, along with the three
+SDK lifecycle descriptors and a checksum inventory. The matching standalone
+ZIP is `ascent-mapster-bench-7950c61.zip`, available separately and inside the
+kit. Its Show and Hide controls preserve the receiver lifecycle state.
+The Windows host verified the Hide broker with a synthetic receiver reply.
+Physical visibility and persistence still require bench evidence.
 Use `python tools/verify_bench_kit.py KIT.zip --sha256 RELEASE_SHA256` to check
-the outer release digest and every inventoried file before staging.
+the outer release digest and every inventoried file before staging. The
+4031 kit SHA-256 is
+`013c8591c7474a3673c4f7e4429c59db75369cd6eeca1c0b04a703aca506bf6c`.
 Import the desktop ZIP for
 local tile building. Use the selected receiver's Load action in Widget Manager
 for receiver features. A desktop import alone does not load a receiver.
 
 An earlier MAX bench build verified deployment, slot selection and recovery on
-a software reboot. The 4029 kit has Windows host and package verification.
+a software reboot. The 4031 kit has Windows host and package verification.
 Physical overlay visibility, MAX Update and cold boot, and Classic receiver
 qualification remain open. See [format compatibility](FORMAT_COMPATIBILITY.md)
 for the map package and receiver runtime contract.
@@ -59,7 +65,7 @@ The archive contains the engine, bridge, and a component inventory. Picker
 binaries and the shared launchers remain outside it. The inventory records
 the legacy shared hashes for comparison during integration.
 
-This archive supplies components for offline integration. AC+ 4029 registers
+This archive supplies components for offline integration. AC+ 4031 registers
 separate Classic stock and Industrial lifecycle adapters. The adapters check
 ownership and the exact receiver state before applying a lifecycle operation.
 
