@@ -1027,8 +1027,15 @@ function renderMaps(){
     +`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
   if(m.view==='layout'){
-    out+=notice('Set Mapster position and size in Ascent Control under Widgets → Widget Layout.');
-    $('#content').innerHTML=out; bindMapsView(); return;
+    const parentOrigin=document.referrer.match(/^http:\/\/127[.]0[.]0[.]1:[0-9]{1,5}(?=\/|$)/)?.[0];
+    out+=notice('Set Mapster position and size under Widgets → Widget Layout.');
+    if(parent!==window&&parentOrigin){
+      out+='<button class="action" id="openMapGeometry">OPEN WIDGET LAYOUT</button>';
+    }
+    $('#content').innerHTML=out;
+    bindMapsView();
+    $('#openMapGeometry')?.addEventListener('click',()=>parent.postMessage('ascent:mapster:open-layout',parentOrigin));
+    return;
   }
   out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
