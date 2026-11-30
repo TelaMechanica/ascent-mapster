@@ -2,6 +2,7 @@
 
 import re
 
+PROC = '/proc'
 ROOT = '/usrdata/ascent/native-widgets-v1'
 MARKER = '/usrdata/ascent/widget_state/mapster.unloaded'
 
@@ -40,6 +41,19 @@ else
     [ ! -e "$marker" ]
     echo 'marker absent'
 fi
+engine="$root/ascent_map_engine"
+running=no
+for entry in {PROC}/[0-9]*/exe; do
+    target=$(readlink "$entry" 2>/dev/null) || continue
+    case "$target" in
+        "$engine")
+            [ "$running" = no ] || exit 1
+            running=yes
+            ;;
+        "$engine (deleted)") exit 1 ;;
+    esac
+done
+printf 'engine_running %s\\n' "$running"
 """
 
 
@@ -52,12 +66,15 @@ def parse_inventory(output):
             raise ValueError('Invalid Classic Mapster inventory row')
         name, value = fields
         rows[name] = value
-    if set(rows) != {*FILES, 'marker'} or rows['marker'] not in ('present', 'absent'):
+    if (set(rows) != {*FILES, 'marker', 'engine_running'}
+            or rows['marker'] not in ('present', 'absent')
+            or rows['engine_running'] not in ('yes', 'no')):
         raise ValueError('Incomplete Classic Mapster inventory')
     unload_marker = rows.pop('marker') == 'present'
+    engine_running = rows.pop('engine_running') == 'yes'
     for name, value in rows.items():
         if value == 'absent':
             rows[name] = None
         elif not re.fullmatch(r'[0-9a-f]{64}', value):
             raise ValueError('Invalid Classic Mapster file digest')
-    return rows, unload_marker
+    return rows, unload_marker, engine_running

@@ -180,7 +180,8 @@ def test_classic_read_only_inventory_rejects_symlinks(tmp_path, monkeypatch):
     engine.write_bytes(b'fixture engine')
     command = ['sh', '-c', inventory.inventory_command()]
     snapshot = subprocess.check_output(command, text=True)
-    rows, marked = inventory.parse_inventory(snapshot)
+    rows, marked, running = inventory.parse_inventory(snapshot)
+    assert running is False
     assert set(rows) == set(inventory.FILES)
     assert marked is False
     assert rows[engine.name] == sha256(engine.read_bytes()).hexdigest()
@@ -202,3 +203,28 @@ def test_classic_read_only_inventory_rejects_symlinks(tmp_path, monkeypatch):
     engine.unlink()
     engine.symlink_to(tmp_path / 'missing')
     assert subprocess.run(command, capture_output=True).returncode != 0
+
+
+def test_classic_inventory_observes_the_exact_engine_process(tmp_path, monkeypatch):
+    from host import mapster_classic_inventory as inventory
+
+    root = tmp_path / 'native'
+    root.mkdir()
+    proc = tmp_path / 'proc'
+    pid = proc / '42'
+    pid.mkdir(parents=True)
+    engine = root / 'ascent_map_engine'
+    engine.touch()
+    exe = pid / 'exe'
+    exe.symlink_to(engine)
+    monkeypatch.setattr(inventory, 'ROOT', str(root))
+    monkeypatch.setattr(inventory, 'PROC', str(proc))
+    monkeypatch.setattr(inventory, 'MARKER', str(tmp_path / 'mapster.unloaded'))
+    command = ['sh', '-c', inventory.inventory_command()]
+    assert inventory.parse_inventory(subprocess.check_output(command, text=True))[2] is True
+    exe.unlink()
+    exe.symlink_to(str(engine) + ' (deleted)')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    exe.unlink()
+    exe.symlink_to(tmp_path / 'foreign' / engine.name)
+    assert inventory.parse_inventory(subprocess.check_output(command, text=True))[2] is False
