@@ -279,7 +279,8 @@ def test_classic_status_uses_reviewed_transport_and_rejects_failed_probe():
 def test_classic_status_worker_through_ac_reviewed_runner(tmp_path):
     from dataclasses import asdict, replace
 
-    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    runner = pytest.importorskip('ascent_core.reviewed_receiver_program')
+    ReceiverProgram, run_receiver_program = runner.ReceiverProgram, runner.run_receiver_program
     from ascent_core.service_access import AccessDenied
     from host import mapster_classic_inventory as inventory
     from tools.build_classic_status_program import build
@@ -403,7 +404,8 @@ def test_classic_unload_transaction_preserves_shared_payload(tmp_path, monkeypat
 def test_classic_unload_worker_through_ac_reviewed_runner(tmp_path):
     from dataclasses import replace
 
-    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    runner = pytest.importorskip('ascent_core.reviewed_receiver_program')
+    ReceiverProgram, run_receiver_program = runner.ReceiverProgram, runner.run_receiver_program
     from ascent_core.service_access import AccessDenied
     from host.mapster_classic_unload import unload_command
     from tools.build_classic_status_program import build
@@ -424,7 +426,8 @@ def test_classic_unload_worker_through_ac_reviewed_runner(tmp_path):
 def test_classic_load_worker_through_ac_reviewed_runner(tmp_path):
     from dataclasses import replace
 
-    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    runner = pytest.importorskip('ascent_core.reviewed_receiver_program')
+    ReceiverProgram, run_receiver_program = runner.ReceiverProgram, runner.run_receiver_program
     from ascent_core.service_access import AccessDenied
     from host.mapster_classic_load import restore_command
     from tools.build_classic_status_program import build
@@ -505,7 +508,8 @@ def test_classic_supervisor_migration_rejects_active_runtime_and_rolls_back(tmp_
 def test_classic_migration_worker_through_ac_reviewed_runner(tmp_path):
     from dataclasses import replace
 
-    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    runner = pytest.importorskip('ascent_core.reviewed_receiver_program')
+    ReceiverProgram, run_receiver_program = runner.ReceiverProgram, runner.run_receiver_program
     from ascent_core.service_access import AccessDenied
     from host.mapster_classic_migrate import migrate_command
     from tools.build_classic_status_program import build
@@ -582,7 +586,8 @@ def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkey
 def test_classic_activation_worker_through_ac_reviewed_runner(tmp_path):
     from dataclasses import replace
 
-    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    runner = pytest.importorskip('ascent_core.reviewed_receiver_program')
+    ReceiverProgram, run_receiver_program = runner.ReceiverProgram, runner.run_receiver_program
     from ascent_core.service_access import AccessDenied
     from host.mapster_classic_activate import activation_command
     from tools.build_classic_status_program import build
@@ -645,7 +650,8 @@ def test_classic_stock_stage_is_create_only(tmp_path, monkeypatch):
     ('reload_stock', 'MAPSTER_CLASSIC_RESTORED', 'RESTORED'),
 ])
 def test_classic_stock_workers_through_reviewed_runner(tmp_path, action, marker, effect):
-    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    runner = pytest.importorskip('ascent_core.reviewed_receiver_program')
+    ReceiverProgram, run_receiver_program = runner.ReceiverProgram, runner.run_receiver_program
     from tools.build_classic_status_program import build
 
     path = tmp_path / 'worker.zip'
@@ -698,3 +704,12 @@ def test_classic_boot_attach_requires_exact_vendor_launcher(tmp_path, monkeypatc
     backup.write_bytes(b'incorrect backup')
     assert subprocess.run(command, capture_output=True).returncode != 0
     assert gui.read_bytes() == patch
+
+
+
+def test_classic_industrial_lifecycle_descriptor_matches_acplus():
+    from json import loads
+
+    host = pytest.importorskip('ascent_core.mapster_widget_program')
+    descriptor = Path(__file__).resolve().parents[1] / 'release/classic-industrial-lifecycle.json'
+    assert loads(descriptor.read_text()) == host.classic_industrial_lifecycle()

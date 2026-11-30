@@ -1,0 +1,13 @@
+{
+  "id": "mapster",
+  "profiles": {
+    "classic-industrial": {
+      "load": "mapster-classic-load",
+      "status": "mapster-classic-status",
+      "unload": "mapster-classic-unload",
+      "update": "mapster-classic-update"
+    }
+  },
+  "schema": "ascent.widget.receiver-lifecycle.v1",
+  "version": "1.2.5"
+}

@@ -209,3 +209,9 @@ The builder checks the installed SDK contract and validates the candidate
 before writing the requested ZIP. The preview remains a declarative catalog
 entry. The AC+ desktop view and receiver workers use their separately
 reviewed package paths.
+
+`release/classic-industrial-lifecycle.json` declares the Classic Industrial
+Load, Update, Unload and Status adapters. Run the AC+ SDK
+`receiver-lifecycle` command to validate it. The integration suite checks
+the descriptor against the private host registry when that checkout is
+available. Public CI checks the declarative preview against the public SDK.

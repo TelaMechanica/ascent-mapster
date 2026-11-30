@@ -9,12 +9,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      # Public Widget SDK + privacy tooling. TODO: confirm/refresh this pin
-      # against the public TelaMechanica/ascent-control tip before first release.
+      # Public Widget SDK contract and privacy tooling.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: TelaMechanica/ascent-control
-          ref: b960ac5725fc36c2ff57fedc36aa541ba5d1e201
+          ref: 6668d18a265f34b75a7b7eef1705c34fca9cba58
           path: public-sdk
           persist-credentials: false
       - name: Install pinned Mapster host dependencies
@@ -30,7 +29,7 @@ jobs:
       - name: Verify deterministic archives and public SDK preview
         run: |
           out=$(mktemp -d)
-          python3 tools/build_sdk_preview.py "$out/sdk.zip"
+          python3 tools/build_sdk_preview.py "$out/sdk.zip" --sdk-cli public-sdk/tools/widget_sdk.py
           python3 tools/build_sdk_preview.py "$out/sdk-repeat.zip"
           cmp "$out/sdk.zip" "$out/sdk-repeat.zip"
           python3 public-sdk/tools/widget_sdk.py validate "$out/sdk.zip"
