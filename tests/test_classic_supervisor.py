@@ -62,6 +62,13 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
         assert supervisor.poll() is None
         assert pid(map_name) == original_map
         assert all(Path(f'/proc/{value}').exists() for value in original_shared.values())
+        engine = root / map_name
+        staged_engine = tmp_path / map_name
+        engine.rename(staged_engine)
+        time.sleep(0.18)
+        assert pid(map_name) == original_map
+        assert {name: pid(name) for name in shared} == original_shared
+        staged_engine.rename(engine)
         marker.unlink()
         wait_for(lambda: pid(map_name) not in (None, original_map))
         assert {name: pid(name) for name in shared} == original_shared
