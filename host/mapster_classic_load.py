@@ -91,3 +91,10 @@ sync
 rm "$marker"
 echo MAPSTER_CLASSIC_RESTORED
 """
+
+
+def load(session):
+    reply = session.transport.run(restore_command(), timeout=35)
+    if reply.get('rc') == 0 and (reply.get('stdout') or '').strip() == 'MAPSTER_CLASSIC_RESTORED':
+        return {'ok': True, 'effects': 'RESTORED'}
+    return {'ok': False, 'error': 'MAPSTER_CLASSIC_RESTORE_UNCONFIRMED', 'effects': 'POSSIBLE_PARTIAL'}

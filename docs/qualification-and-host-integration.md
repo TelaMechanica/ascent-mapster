@@ -111,3 +111,11 @@ records. It verifies the unloaded state, restores the engine and records,
 then clears the marker so the supervisor can start the engine. The receiver
 adapter must stage these files through the verified session and confirm the
 engine starts. Host tests cover tampered staging, rollback and retry.
+
+Build the reviewed reload worker with
+`python -m tools.build_classic_status_program classic-load.zip --action load`.
+Build the matching staging ZIP with
+`python -m tools.build_classic_restore_payload NATIVE_GND485 classic-restore.zip`.
+The staging ZIP contains the exact Classic engine and the two loaded control
+records. The builder prints archive and per-file hashes for AC's release payload
+verifier.

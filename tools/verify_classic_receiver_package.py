@@ -5,7 +5,10 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from build_classic_receiver_package import COMPONENTS, SHARED_REFERENCE
+if __package__:
+    from .build_classic_receiver_package import COMPONENTS, SHARED_REFERENCE
+else:
+    from build_classic_receiver_package import COMPONENTS, SHARED_REFERENCE
 
 
 ARCHIVE_SHA256 = 'ba8643f629754bd4cb5049c8264d97126af2f2d8d7ea96c068517eeca651bad6'

@@ -412,3 +412,24 @@ def test_classic_unload_worker_through_ac_reviewed_runner(tmp_path):
     assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': 'REMOVED'}
     with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
+
+
+def test_classic_load_worker_through_ac_reviewed_runner(tmp_path):
+    from dataclasses import replace
+
+    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    from ascent_core.service_access import AccessDenied
+    from host.mapster_classic_load import restore_command
+    from tools.build_classic_status_program import build
+
+    path = tmp_path / 'classic-load.zip'
+    program = ReceiverProgram(**build(path, 'load'))
+
+    def execute(command, timeout):
+        assert command == restore_command()
+        assert timeout == 35
+        return {'rc': 0, 'stdout': 'MAPSTER_CLASSIC_RESTORED\n'}
+
+    assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': 'RESTORED'}
+    with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
+        run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
