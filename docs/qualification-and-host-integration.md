@@ -202,3 +202,10 @@ receiver. It preserves the exact stock launcher and checks the edited
 launcher with the receiver shell before replacement. An unknown Ground
 binary or launcher is rejected. The edit takes effect on the next Ground
 launch and does not restart the current process.
+
+For a contract check, build the catalog preview with
+`python tools/build_sdk_preview.py mapster-sdk-preview.zip --sdk-cli PATH/TO/AC/tools/widget_sdk.py`.
+The builder checks the installed SDK contract and validates the candidate
+before writing the requested ZIP. The preview remains a declarative catalog
+entry. The AC+ desktop view and receiver workers use their separately
+reviewed package paths.

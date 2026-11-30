@@ -3,10 +3,35 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo
 
 
-def build(output):
+def _sdk_command(cli, action, *args):
+    return json.loads(subprocess.check_output(
+        [sys.executable, str(cli), action, *map(str, args)], text=True,
+    ))
+
+
+def build(output, *, sdk_cli=None):
+    if sdk_cli is not None:
+        contract = _sdk_command(sdk_cli, 'contract')
+        if (contract.get('manifest_schema') != 'ascent.widget.v0'
+                or contract.get('manifest_sdk') != '0.1'
+                or 'text' not in contract.get('view_types', ())
+                or contract.get('executable') is not False):
+            raise ValueError('AC Widget SDK contract differs from the Mapster preview')
+        with TemporaryDirectory() as directory:
+            candidate = Path(directory) / 'mapster-sdk-preview.zip'
+            build(candidate)
+            result = _sdk_command(sdk_cli, 'validate', candidate)
+            if result.get('id') != 'mapster':
+                raise ValueError('AC Widget SDK did not validate the Mapster preview')
+            with Path(output).open('xb') as stream:
+                stream.write(candidate.read_bytes())
+        return
     view = json.dumps({
         'type': 'text',
         'text': 'ASCENT Mapster is a standalone widget. Open the standalone Mapster '
@@ -35,4 +60,6 @@ def build(output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
-    build(parser.parse_args().output)
+    parser.add_argument('--sdk-cli', type=Path, help='Check the AC Widget SDK contract and validate the output')
+    args = parser.parse_args()
+    build(args.output, sdk_cli=args.sdk_cli)
