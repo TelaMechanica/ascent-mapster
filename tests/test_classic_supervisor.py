@@ -654,3 +654,41 @@ def test_classic_stock_workers_through_reviewed_runner(tmp_path, action, marker,
         return {'rc': 0, 'stdout': marker}
 
     assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': effect}
+
+
+def test_classic_boot_attach_requires_exact_vendor_launcher(tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    from host import mapster_classic_boot as boot
+
+    root = tmp_path / 'runtime'
+    root.mkdir()
+    gui = tmp_path / 'gui_run.sh'
+    original = b'#!/bin/sh\n# stock\n'
+    patch = b'#!/bin/sh\n# mapster\n'
+    data = {'gui_run.native.sh': patch, 'native-start.sh': b'supervisor',
+            'manifest.json': b'manifest', 'ui-launch.sh': b'launcher'}
+    data['payload.sha256'] = ''.join(
+        f'{sha256(content).hexdigest()}  {name}\n' for name, content in data.items()
+    ).encode()
+    for name, content in data.items():
+        (root / name).write_bytes(content)
+    monkeypatch.setattr(boot, 'ROOT', str(root))
+    monkeypatch.setattr(boot, 'GUI', str(gui))
+    monkeypatch.setattr(boot, 'STOCK_GUI', sha256(original).hexdigest())
+    monkeypatch.setattr(boot, 'FILES', {name: sha256(content).hexdigest() for name, content in data.items()})
+    gui.write_bytes(b'foreign launcher')
+    gui.chmod(0o755)
+    command = ['sh', '-c', boot.attachment_command()]
+    backup = root / 'gui_run.original.sh'
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert gui.read_bytes() == b'foreign launcher'
+    assert not backup.exists()
+    gui.write_bytes(original)
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_BOOT_ATTACHED'
+    assert gui.read_bytes() == patch and gui.stat().st_mode & 0o111
+    assert backup.read_bytes() == original
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_BOOT_ATTACHED'
+    backup.write_bytes(b'incorrect backup')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert gui.read_bytes() == patch

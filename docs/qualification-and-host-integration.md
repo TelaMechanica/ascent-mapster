@@ -181,3 +181,10 @@ Use the reviewed worker builder's `--action unload_stock` and
 commands verify stock-specific control hashes and preserve the shared bridge.
 Reload requires the exact engine, manifest and checksum list from the stock
 ZIP staged in the receiver's reload directory.
+
+The stock Classic boot attachment worker uses the Industrial launcher only
+when the current vendor launcher and staged runtime match the reviewed
+hashes. It preserves the stock launcher before replacing it with a
+syntax-checked copy, and rejects an unknown launcher or invalid backup.
+The receipt requests a reboot for verification. It neither reboots the
+receiver nor verifies physical display output.
