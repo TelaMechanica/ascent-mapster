@@ -7,6 +7,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 from host.mapster_classic_activate import activation_command
+from host.mapster_classic_boot import attachment_command
 from host.mapster_classic_inventory import inventory_command
 from host.mapster_classic_load import restore_command
 from host.mapster_classic_migrate import migrate_command
@@ -33,6 +34,8 @@ def build(output: Path, action: str = 'status') -> dict:
         'migrate': (migrate_files, 'mapster_classic_migrate', migrate_command, 35),
         'activate': (activate_files, 'mapster_classic_activate', activation_command, 45),
         'install': ((WORKER, stock_install), 'mapster_classic_stock_install', install_command, 45),
+        'attach_boot': ((WORKER, stock_install, 'host/mapster_classic_boot.py'),
+                        'mapster_classic_boot', attachment_command, 45),
         'activate_stock': ((*activate_files, stock_install, 'host/mapster_classic_stock_activate.py'),
                            'mapster_classic_stock_activate', stock_activation_command, 45),
         'unload_stock': (stock_lifecycle, 'mapster_classic_stock_lifecycle', stock_unload_command, 35),
@@ -60,7 +63,7 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('--action', default='status', choices=(
         'status', 'unload', 'load', 'migrate', 'activate', 'install',
-        'activate_stock', 'unload_stock', 'reload_stock',
+        'activate_stock', 'unload_stock', 'reload_stock', 'attach_boot',
     ))
     args = parser.parse_args()
     print(json.dumps(build(args.output, args.action), indent=2))

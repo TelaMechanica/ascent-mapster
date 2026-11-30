@@ -639,6 +639,7 @@ def test_classic_stock_stage_is_create_only(tmp_path, monkeypatch):
 @pytest.mark.parametrize(('action', 'marker', 'effect'), [
     ('install', 'MAPSTER_CLASSIC_STOCK_STAGED', 'STAGED'),
     ('activate_stock', 'MAPSTER_CLASSIC_ACTIVATED', 'ACTIVATED'),
+    ('attach_boot', 'MAPSTER_CLASSIC_BOOT_ATTACHED', 'BOOT_ATTACHED'),
     ('unload_stock', 'MAPSTER_CLASSIC_REMOVED', 'REMOVED'),
     ('reload_stock', 'MAPSTER_CLASSIC_RESTORED', 'RESTORED'),
 ])
@@ -653,7 +654,11 @@ def test_classic_stock_workers_through_reviewed_runner(tmp_path, action, marker,
         assert marker in command and timeout == (35 if action in ('unload_stock', 'reload_stock') else 45)
         return {'rc': 0, 'stdout': marker}
 
-    assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': effect}
+    receipt = run_receiver_program(path.read_bytes(), program, execute)
+    expected = {'ok': True, 'effects': effect}
+    if action == 'attach_boot':
+        expected['reboot_required'] = True
+    assert receipt == expected
 
 
 def test_classic_boot_attach_requires_exact_vendor_launcher(tmp_path, monkeypatch):
