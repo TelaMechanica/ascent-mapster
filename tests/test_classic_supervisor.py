@@ -527,8 +527,8 @@ def test_classic_migration_worker_through_ac_reviewed_runner(tmp_path):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
 
 
-@pytest.mark.parametrize('stock', [False, True])
-def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkeypatch, stock):
+@pytest.mark.parametrize(('stock', 'previously_enabled'), [(False, False), (True, False), (True, True)])
+def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkeypatch, stock, previously_enabled):
     from hashlib import sha256
 
     from host import mapster_classic_activate as activate
@@ -574,6 +574,8 @@ def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkey
     assert subprocess.run(command, capture_output=True).returncode != 0
     assert not (root / '.enabled').exists()
     (root / checked_file).write_bytes(files[checked_file])
+    if previously_enabled:
+        (root / '.enabled').touch()
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_ACTIVATED'
     assert marker.parent.is_dir()
     assert (root / '.enabled').is_file()
@@ -646,6 +648,7 @@ def test_classic_stock_stage_is_create_only(tmp_path, monkeypatch):
     ('activate_stock', 'MAPSTER_CLASSIC_ACTIVATED', 'ACTIVATED'),
     ('attach_boot', 'MAPSTER_CLASSIC_BOOT_ATTACHED', 'BOOT_ATTACHED'),
     ('attach_observer', 'MAPSTER_CLASSIC_OBSERVER_ATTACHED', 'OBSERVER_ATTACHED'),
+    ('detach_stock', 'MAPSTER_CLASSIC_STARTUP_RESTORED', 'STARTUP_RESTORED'),
     ('unload_stock', 'MAPSTER_CLASSIC_REMOVED', 'REMOVED'),
     ('reload_stock', 'MAPSTER_CLASSIC_RESTORED', 'RESTORED'),
 ])
@@ -663,7 +666,7 @@ def test_classic_stock_workers_through_reviewed_runner(tmp_path, action, marker,
 
     receipt = run_receiver_program(path.read_bytes(), program, execute)
     expected = {'ok': True, 'effects': effect}
-    if action in ('attach_boot', 'attach_observer'):
+    if action in ('attach_boot', 'attach_observer', 'detach_stock'):
         expected['reboot_required'] = True
     assert receipt == expected
 

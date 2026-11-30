@@ -13,6 +13,7 @@ from host.mapster_classic_load import restore_command
 from host.mapster_classic_migrate import migrate_command
 from host.mapster_classic_observer_boot import attachment_command as observer_command
 from host.mapster_classic_stock_activate import activation_command as stock_activation_command
+from host.mapster_classic_stock_detach import detach_command
 from host.mapster_classic_stock_install import install_command
 from host.mapster_classic_stock_lifecycle import stock_reload_command, stock_unload_command
 from host.mapster_classic_unload import unload_command
@@ -43,6 +44,8 @@ def build(output: Path, action: str = 'status') -> dict:
                            'mapster_classic_stock_activate', stock_activation_command, 45),
         'unload_stock': (stock_lifecycle, 'mapster_classic_stock_lifecycle', stock_unload_command, 35),
         'reload_stock': (stock_lifecycle, 'mapster_classic_stock_lifecycle', stock_reload_command, 35),
+        'detach_stock': ((*stock_lifecycle, 'host/mapster_classic_boot.py', 'host/mapster_classic_observer_boot.py',
+                          'host/mapster_classic_stock_detach.py'), 'mapster_classic_stock_detach', detach_command, 45),
     }
     files, module, command, timeout = programs[action]
     root = Path(__file__).resolve().parents[1]
@@ -66,7 +69,7 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('--action', default='status', choices=(
         'status', 'unload', 'load', 'migrate', 'activate', 'install',
-        'activate_stock', 'unload_stock', 'reload_stock', 'attach_boot', 'attach_observer',
+        'activate_stock', 'unload_stock', 'reload_stock', 'attach_boot', 'attach_observer', 'detach_stock',
     ))
     args = parser.parse_args()
     print(json.dumps(build(args.output, args.action), indent=2))

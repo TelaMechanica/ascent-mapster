@@ -228,3 +228,9 @@ records and an absent Mapster engine. It restores only the known display
 and Ground startup edits from verified backups. A foreign launcher blocks
 the operation before replacement. A failed second replacement restores the
 first. Running vendor processes continue until their next launch.
+
+Build the stock launcher restore worker with
+`python -m tools.build_classic_status_program classic-stock-detach.zip --action detach_stock`.
+The companion stock activation worker accepts an existing enable file when
+the verified supervisor lock and lease are absent. This lets the adapter
+start the runtime after a reboot with the vendor launchers restored.
