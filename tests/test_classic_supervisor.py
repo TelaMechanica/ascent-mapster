@@ -590,3 +590,38 @@ def test_classic_activation_worker_through_ac_reviewed_runner(tmp_path):
     assert receipt == {'ok': True, 'effects': 'ACTIVATED'}
     with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
+
+
+def test_classic_stock_stage_is_create_only(tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    from host import mapster_classic_stock_install as install
+
+    root = tmp_path / 'runtime'
+    stage = tmp_path / 'stage'
+    stage.mkdir()
+    data = {'ascent_map_engine': b'engine', 'native-start.sh': b'supervisor'}
+    monkeypatch.setattr(install, 'ROOT', str(root))
+    monkeypatch.setattr(install, 'STAGING', str(stage))
+    monkeypatch.setattr(install, 'FILES', {name: sha256(body).hexdigest() for name, body in data.items()})
+    monkeypatch.setattr(install, 'EXECUTABLES', tuple(data))
+    for name, body in data.items():
+        (stage / name).write_bytes(body)
+    command = ['sh', '-c', install.install_command()]
+    root.mkdir()
+    foreign = root / 'picker'
+    foreign.write_bytes(b'existing widget')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert foreign.read_bytes() == b'existing widget'
+    foreign.unlink()
+    root.rmdir()
+    (stage / 'ascent_map_engine').write_bytes(b'tampered')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert not root.exists()
+    (stage / 'ascent_map_engine').write_bytes(data['ascent_map_engine'])
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_STOCK_STAGED'
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_STOCK_STAGED'
+    assert not (root / '.enabled').exists()
+    assert all((root / name).stat().st_mode & 0o111 for name in data)
+    foreign.touch()
+    assert subprocess.run(command, capture_output=True).returncode != 0

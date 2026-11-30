@@ -163,3 +163,8 @@ It contains Mapster, the independent supervisor and the shared integration
 dependencies. Its manifest and startup checksum list cover the same runtime
 files. It contains no Picker executables. The builder emits the pins for AC's
 release payload verifier. The ZIP does not change receiver startup files.
+
+The stock staging worker verifies every member, then creates the runtime in
+a new directory. It accepts an exact inactive staging retry and preserves
+unrelated or existing widget installations. It leaves the runtime disabled
+and writes no vendor boot or GUI launcher files.
