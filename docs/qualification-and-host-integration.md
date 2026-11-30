@@ -56,3 +56,10 @@ the shared launcher behavior and honors the per-widget Mapster unload marker.
 A host fixture verifies that it stops the map engine without restarting
 Picker or the bridge, and restarts the engine when the marker clears.
 The archive builder does not deploy this candidate.
+
+The offline install planner accepts a complete, receiver-bound inventory from
+its caller. It reports missing Mapster components only when all shared files
+match, including the marker-aware supervisor. It declines the historical
+combined supervisor, missing shared files and different installed component
+hashes. This is a planning check. The caller must still prove device identity
+and inventory freshness and verify the result of each receiver transaction.
