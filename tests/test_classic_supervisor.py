@@ -251,3 +251,31 @@ def test_classic_status_uses_reviewed_transport_and_rejects_failed_probe():
                   {'rc': 0, 'stdout': None}):
         run.return_value = reply
         assert inventory.status(session) == error
+
+
+def test_classic_status_worker_through_ac_reviewed_runner(tmp_path):
+    from dataclasses import asdict, replace
+
+    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    from ascent_core.service_access import AccessDenied
+    from host import mapster_classic_inventory as inventory
+    from tools.build_classic_status_program import build
+
+    path = tmp_path / 'classic-status.zip'
+    program = ReceiverProgram(**build(path))
+    duplicate = tmp_path / 'duplicate.zip'
+    assert build(duplicate) == asdict(program)
+    assert duplicate.read_bytes() == path.read_bytes()
+
+    def execute(command, timeout):
+        assert command == inventory.inventory_command()
+        assert timeout == 20
+        snapshot = ''.join(f'{name} absent\n' for name in inventory.FILES)
+        return {'rc': 0, 'stdout': snapshot + 'marker present\nengine_running no\n'}
+
+    receipt = run_receiver_program(path.read_bytes(), program, execute)
+    assert receipt['ok'] is True
+    assert receipt['unload_marker'] is True
+    assert receipt['engine_running'] is False
+    with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
+        run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)

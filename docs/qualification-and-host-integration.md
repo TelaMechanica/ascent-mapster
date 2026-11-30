@@ -88,3 +88,8 @@ whether a process runs the expected engine path. It rejects multiple matching
 processes and a deleted engine still in use. Its parser rejects duplicate,
 incomplete and malformed snapshots. AC+ must bind the probe to the selected
 receiver through its verified Service Mode session.
+
+From the Mapster root, run
+`python -m tools.build_classic_status_program classic-status.zip` to build the
+read-only worker and print its archive and command pins for AC's reviewed runner.
+The worker archive is distinct from the Classic receiver component archive.
