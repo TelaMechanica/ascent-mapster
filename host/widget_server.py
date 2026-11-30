@@ -60,6 +60,7 @@ GET_HANDLERS = {
     '/api/maps/storage': lambda q: ms.map_storage_document(),
     '/api/maps/build/state': lambda q: {'ok': True, 'build': ms.MAP_BUILD.state()},
     '/api/maps/deploy': lambda q: ms.map_deploy_state(),
+    '/api/maps/software': lambda q: ms.map_engine_status(),
     '/api/maps/deploy/server': lambda q: ms.map_server_state(),
     '/api/cot': lambda q: ms.cot_state(),
     '/api/cot/interfaces': lambda q: ms.cot_interfaces(),

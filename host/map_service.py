@@ -1962,6 +1962,16 @@ def map_show_overlay(_body: dict | None = None) -> dict:
                         "GlassesUI may not have restarted cleanly.")}
 
 
+def map_engine_status() -> dict:
+    session, why = _ssh_session()
+    if session is None:
+        return {"ok": False, "error": "RECEIVER_UNREACHABLE", "message": why}
+    try:
+        return mapster_lifecycle.status(session)
+    except OSError:
+        return {"ok": False, "error": "MAPSTER_INVENTORY_UNVERIFIED"}
+
+
 def map_engine_unload(body: dict) -> dict:
     if body != {}:
         return {"ok": False, "error": "MAPSTER_REQUEST_INVALID", "effects": "NONE"}

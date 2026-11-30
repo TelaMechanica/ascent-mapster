@@ -10,9 +10,9 @@ STARTER_DIGEST = 'ebf36e97c09b1ac0ef8aff57b25b4adea03b33b2a5baec81686da87cfe8953
 BOOT_HOOK_DIGEST = '8ce5712663ea3f239bbe6345eaef967f237e6a66434f34affcfaf7e7ad4f2a49'
 
 
-def _removal_command():
+def _removal_command(*, probe=False):
     root, state, boot = map(shlex.quote, (ROOT, STATE, BOOT_HOOK))
-    return rf"""set -e
+    inventory = rf"""set -e
     umask 077
     root={root}
     state={state}
@@ -29,6 +29,18 @@ def _removal_command():
         [ "@@{{result%% *}}" = "$2" ]
     }}
 
+    if [ -L "$root" ] || [ -L "$root/bin" ] || [ -L "$manifest" ]; then
+        echo MAPSTER_OWNERSHIP_UNVERIFIED
+        exit 0
+    fi
+    if [ ! -e "$engine" ] && [ ! -L "$engine" ]; then
+        if [ -f "$manifest" ] && [ ! -L "$manifest" ] &&
+           awk '$2=="bin/ascent_map_engine" {{found=1}} END {{exit !found}}' "$manifest"; then
+            echo MAPSTER_OWNERSHIP_UNVERIFIED
+        else echo MAPSTER_ENGINE_ABSENT
+        fi
+        exit 0
+    fi
     if ! ([ -d "$root" ] && [ "$(readlink -f "$root")" = "$root" ] &&
           [ "$(readlink -f "$root/bin")" = "$root/bin" ] &&
           approved_file "$engine" {ENGINE_DIGEST} &&
@@ -42,6 +54,10 @@ def _removal_command():
         echo MAPSTER_OWNERSHIP_UNVERIFIED
         exit 0
     fi
+    """.replace('@@', '$')
+    if probe:
+        return inventory + '\necho MAPSTER_ENGINE_VERIFIED'
+    return inventory + rf"""
     if ! mkdir "$lock" 2>/dev/null; then
         if [ -d "$lock" ] && [ ! -L "$lock" ]; then
             echo MAPSTER_RECEIVER_LOCK_HELD
@@ -139,6 +155,17 @@ def _removal_command():
     sync
     echo MAPSTER_ENGINE_REMOVED
     """.replace('@@', '$')
+
+
+def status(session):
+    reply = session.transport.run(_removal_command(probe=True), timeout=20)
+    receipt = (reply.get('stdout') or '').strip()
+    if reply.get('rc') == 0:
+        if receipt == 'MAPSTER_ENGINE_VERIFIED':
+            return {'ok': True, 'installed_version': '1.2.2', 'files_present': True}
+        if receipt == 'MAPSTER_ENGINE_ABSENT':
+            return {'ok': True, 'installed_version': None, 'files_present': False}
+    return {'ok': False, 'error': 'MAPSTER_OWNERSHIP_UNVERIFIED'}
 
 
 def unload(session):

@@ -63,7 +63,9 @@ this repo), the guarded install/rollback (`receiver/install-max.sh` is a deliber
 skeleton), and the GlassesUI relaunch. Manage the receiver software in Ascent
 Control. The Mapster receiver page manages the dataset and its display.
 
-The standalone `POST /api/maps/software/unload` with an empty JSON object
+The standalone `GET /api/maps/software` reports whether the installed engine
+matches the qualified MAX payload. The standalone `POST /api/maps/software/unload`
+with an empty JSON object
 removes the independently owned engine from the exact MAX qualification
 layout. It stops the identified engine process and verifies the remaining
 shared manifest. Shared bridge and overlay software, stored maps, and other

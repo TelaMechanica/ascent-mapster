@@ -47,7 +47,7 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
 
     def run(command, timeout):
         prefix = 'pidof() { return 1; }; '
-        if condition in ('running', 'foreign-process'):
+        if condition in ('running', 'foreign-process') and 'owned_pids()' in command:
             proc_dir = tmp_path / 'proc' / '321'
             proc_dir.mkdir(parents=True)
             target = engine if condition == 'running' else bridge
@@ -64,7 +64,14 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
                               text=True, timeout=5)
         return {'rc': proc.returncode, 'stdout': proc.stdout}
 
-    result = lifecycle.unload(SimpleNamespace(transport=SimpleNamespace(run=run)))
+    session = SimpleNamespace(transport=SimpleNamespace(run=run))
+    initial = lifecycle.status(session)
+    if condition == 'unapproved':
+        assert initial['error'] == 'MAPSTER_OWNERSHIP_UNVERIFIED'
+    else:
+        assert initial == {'ok': True, 'installed_version': '1.2.2', 'files_present': True}
+    assert not marker.exists()
+    result = lifecycle.unload(session)
     assert bridge.exists()
     assert overlay.exists()
     assert starter.exists()
@@ -74,6 +81,7 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
         assert result == {'ok': True, 'effects': 'REMOVED'}
         assert not engine.exists()
         assert marker.is_file()
+        assert lifecycle.status(session) == {'ok': True, 'installed_version': None, 'files_present': False}
         assert manifest.read_text() == ''.join(line for line in original.splitlines(keepends=True)
                                                 if 'bin/ascent_map_engine' not in line)
     else:
