@@ -1397,6 +1397,7 @@ def maps_document(*, host_only=False) -> dict:
     total = sum(p.get("bytes") or 0 for p in pkgs)
     return {
         "host_only": host_only,
+        "receiver_bound": RECEIVER is not None,
         "aircraft": None if host_only else _optional("aircraft position", maps_aircraft_annotated),
         "engine_feed": None if host_only else _optional("engine feed", MAP_FEEDER.state),
         "vrx": None if host_only else _optional("VRX map state", maps_vrx_status),

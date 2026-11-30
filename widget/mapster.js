@@ -129,6 +129,10 @@ async function reloadMaps(){
     if(m.documentRequest!==request)return;
     if(!doc||doc.error||doc.ok===false){ m.error=doc?.error||doc?.message||'MAP SOURCES UNAVAILABLE';queueMapBuildPoll();return; }
     m.doc=doc; m.error=null;
+    if(!hostOnly&&doc.receiver_bound===false){
+      m.view='packages';
+      return reloadMaps();
+    }
     if(!m.buildObservation||!m.buildObservation.running)m.buildObservation=doc.build;
     queueMapBuildPoll();
     if(!hostOnly){ const c=cotState(); c.receiver=doc.vrx?.cot??null; c.receiverReadAt=Date.now(); }
@@ -1018,7 +1022,9 @@ function renderMaps(){
   if(m.error) out+=notice(humanError(m.error),'error');
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
   out+=`<div class="toolbar"><div class="segmented segmented-3">`
-    +modeBtn('packages','MAP BUILDER')+modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT')+`</div></div>`;
+    +modeBtn('packages','MAP BUILDER')
+    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT'):'')
+    +`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
   if(m.view==='layout'){
     out+=notice('Set Mapster position and size in Ascent Control under Widgets → Widget Layout.');
