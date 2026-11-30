@@ -100,3 +100,8 @@ to stop, removes the engine and verifies the new checksum list. The marker
 directory must already exist. A host fixture checks rollback after a failed
 checksum replacement, preservation of Picker files, and an idempotent retry.
 The worker has yet to be registered in AC+ or qualified on Classic hardware.
+
+Build the Classic unload worker with
+`python -m tools.build_classic_status_program classic-unload.zip --action unload`.
+The archive includes the worker's inventory module dependency. Its exact
+command approval is separate from the status worker's read-only approval.

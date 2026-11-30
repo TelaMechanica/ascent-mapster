@@ -2,7 +2,10 @@
 
 import shlex
 
-from mapster_classic_inventory import MARKER, PROC, ROOT
+if __package__:
+    from .mapster_classic_inventory import MARKER, PROC, ROOT
+else:
+    from mapster_classic_inventory import MARKER, PROC, ROOT
 
 
 ENGINE = '914fec10502d3eeb99cee9b99f5b7fd31535ef59b07038d15cbb471316881ebe'

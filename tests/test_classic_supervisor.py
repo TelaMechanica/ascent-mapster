@@ -362,3 +362,24 @@ def test_classic_unload_transaction_preserves_shared_payload(tmp_path, monkeypat
     assert (root / 'manifest.json').read_bytes() == unloaded[0]
     assert (root / 'payload.sha256').read_bytes() == unloaded[1]
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_REMOVED'
+
+
+def test_classic_unload_worker_through_ac_reviewed_runner(tmp_path):
+    from dataclasses import replace
+
+    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    from ascent_core.service_access import AccessDenied
+    from host.mapster_classic_unload import unload_command
+    from tools.build_classic_status_program import build
+
+    path = tmp_path / 'classic-unload.zip'
+    program = ReceiverProgram(**build(path, 'unload'))
+
+    def execute(command, timeout):
+        assert command == unload_command()
+        assert timeout == 35
+        return {'rc': 0, 'stdout': 'MAPSTER_CLASSIC_REMOVED\n'}
+
+    assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': 'REMOVED'}
+    with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
+        run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
