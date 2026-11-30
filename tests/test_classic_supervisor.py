@@ -707,9 +707,10 @@ def test_classic_boot_attach_requires_exact_vendor_launcher(tmp_path, monkeypatc
 
 
 
-def test_classic_industrial_lifecycle_descriptor_matches_acplus():
+@pytest.mark.parametrize('profile', ['classic-industrial', 'classic-stock', 'max'])
+def test_lifecycle_descriptor_matches_acplus(profile):
     from json import loads
 
     host = pytest.importorskip('ascent_core.mapster_widget_program')
-    descriptor = Path(__file__).resolve().parents[1] / 'release/classic-industrial-lifecycle.json'
-    assert loads(descriptor.read_text()) == host.classic_industrial_lifecycle()
+    descriptor = Path(__file__).resolve().parents[1] / 'release' / (profile + '-lifecycle.json')
+    assert loads(descriptor.read_text()) == host.mapster_receiver_lifecycle(profile)

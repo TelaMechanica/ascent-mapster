@@ -215,3 +215,10 @@ Load, Update, Unload and Status adapters. Run the AC+ SDK
 `receiver-lifecycle` command to validate it. The integration suite checks
 the descriptor against the private host registry when that checkout is
 available. Public CI checks the declarative preview against the public SDK.
+
+The release directory also includes `max-lifecycle.json` and
+`classic-stock-lifecycle.json`. MAX Update accepts the exact Industrial
+bridge predecessor. Stock Classic Update adds the passive RC startup hook
+to a verified earlier stock installation. The descriptors declare host
+adapters. The host still checks the receiver identity, state and package
+hashes before accepting any operation.

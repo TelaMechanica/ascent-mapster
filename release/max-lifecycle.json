@@ -1,0 +1,13 @@
+{
+  "id": "mapster",
+  "profiles": {
+    "max": {
+      "load": "mapster-max-load",
+      "status": "mapster-max-status",
+      "unload": "mapster-max-unload",
+      "update": "mapster-max-update"
+    }
+  },
+  "schema": "ascent.widget.receiver-lifecycle.v1",
+  "version": "1.2.2"
+}
