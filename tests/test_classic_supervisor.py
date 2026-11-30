@@ -165,3 +165,40 @@ def test_classic_status_requires_files_marker_and_process_to_agree(monkeypatch):
     assert status({**installed, 'ascent_runtime_bridge': None}, False, True) == 'unverified'
     with pytest.raises(ValueError, match='observation is incomplete'):
         status(removed, True, None)
+
+
+def test_classic_read_only_inventory_rejects_symlinks(tmp_path, monkeypatch):
+    from hashlib import sha256
+    from host import mapster_classic_inventory as inventory
+
+    root = tmp_path / 'native'
+    root.mkdir()
+    marker = tmp_path / 'state' / 'mapster.unloaded'
+    monkeypatch.setattr(inventory, 'ROOT', str(root))
+    monkeypatch.setattr(inventory, 'MARKER', str(marker))
+    engine = root / 'ascent_map_engine'
+    engine.write_bytes(b'fixture engine')
+    command = ['sh', '-c', inventory.inventory_command()]
+    snapshot = subprocess.check_output(command, text=True)
+    rows, marked = inventory.parse_inventory(snapshot)
+    assert set(rows) == set(inventory.FILES)
+    assert marked is False
+    assert rows[engine.name] == sha256(engine.read_bytes()).hexdigest()
+    assert rows['ascent_runtime_bridge'] is None
+    with pytest.raises(ValueError, match='Invalid'):
+        inventory.parse_inventory(snapshot + 'marker absent\n')
+    with pytest.raises(ValueError, match='Incomplete'):
+        inventory.parse_inventory(snapshot.replace('marker absent\n', ''))
+    with pytest.raises(ValueError, match='digest'):
+        inventory.parse_inventory(snapshot.replace(rows[engine.name], 'bad-digest'))
+
+    marker.parent.mkdir()
+    marker.touch()
+    assert 'marker present' in subprocess.check_output(command, text=True)
+    marker.unlink()
+    marker.symlink_to(engine)
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    marker.unlink()
+    engine.unlink()
+    engine.symlink_to(tmp_path / 'missing')
+    assert subprocess.run(command, capture_output=True).returncode != 0

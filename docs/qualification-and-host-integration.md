@@ -81,3 +81,8 @@ the reviewed engine and bridge files are present, the engine is running and
 the marker is absent. It reports Unloaded after marker creation, engine
 shutdown and executable removal. Partial states remain unverified. The
 caller supplies the fresh observations and verifies process ownership.
+
+The read-only Classic inventory probe in `host/mapster_classic_inventory.py`
+reports the expected file hashes, explicit absences and the unload marker.
+Its parser rejects duplicate, incomplete and malformed snapshots. Process
+ownership and AC+ transport binding are separate inputs to lifecycle status.
