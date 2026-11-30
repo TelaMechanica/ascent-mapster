@@ -228,3 +228,26 @@ def test_classic_inventory_observes_the_exact_engine_process(tmp_path, monkeypat
     exe.unlink()
     exe.symlink_to(tmp_path / 'foreign' / engine.name)
     assert inventory.parse_inventory(subprocess.check_output(command, text=True))[2] is False
+
+
+def test_classic_status_uses_reviewed_transport_and_rejects_failed_probe():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from host import mapster_classic_inventory as inventory
+
+    snapshot = ''.join(f'{name} absent\n' for name in inventory.FILES)
+    snapshot += 'marker present\nengine_running no\n'
+    run = Mock(return_value={'rc': 0, 'stdout': snapshot})
+    session = SimpleNamespace(transport=SimpleNamespace(run=run))
+
+    assert inventory.status(session) == {
+        'ok': True, 'files': dict.fromkeys(inventory.FILES),
+        'unload_marker': True, 'engine_running': False,
+    }
+    run.assert_called_once_with(inventory.inventory_command(), timeout=20)
+    error = {'ok': False, 'error': 'MAPSTER_CLASSIC_INVENTORY_UNVERIFIED'}
+    for reply in ({'rc': 1, 'stdout': snapshot}, {'rc': 0, 'stdout': ''},
+                  {'rc': 0, 'stdout': None}):
+        run.return_value = reply
+        assert inventory.status(session) == error

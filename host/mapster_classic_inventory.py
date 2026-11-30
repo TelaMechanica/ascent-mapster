@@ -78,3 +78,16 @@ def parse_inventory(output):
         elif not re.fullmatch(r'[0-9a-f]{64}', value):
             raise ValueError('Invalid Classic Mapster file digest')
     return rows, unload_marker, engine_running
+
+
+def status(session):
+    """Collect the raw receipt through the AC reviewed-program transport."""
+    reply = session.transport.run(inventory_command(), timeout=20)
+    if reply.get('rc') == 0 and isinstance(reply.get('stdout'), str):
+        try:
+            files, marker, running = parse_inventory(reply['stdout'])
+        except ValueError:
+            pass
+        else:
+            return {'ok': True, 'files': files, 'unload_marker': marker, 'engine_running': running}
+    return {'ok': False, 'error': 'MAPSTER_CLASSIC_INVENTORY_UNVERIFIED'}
