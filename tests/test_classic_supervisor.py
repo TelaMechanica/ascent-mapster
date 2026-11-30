@@ -295,3 +295,70 @@ def test_classic_status_worker_through_ac_reviewed_runner(tmp_path):
     assert receipt['engine_running'] is False
     with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
+
+
+def test_classic_unload_transaction_preserves_shared_payload(tmp_path, monkeypatch):
+    from hashlib import sha256
+    import json
+    import os
+    from shutil import which
+
+    host = Path(__file__).resolve().parents[1] / 'host'
+    monkeypatch.syspath_prepend(str(host))
+    import mapster_classic_unload as unload
+
+    root = tmp_path / 'native'
+    root.mkdir()
+    state = tmp_path / 'state'
+    state.mkdir()
+    marker = state / 'mapster.unloaded'
+    payload = {'ascent_map_engine': b'engine', 'ascent_picker_rt': b'picker', 'native-start.sh': b'supervisor'}
+    digests = {name: sha256(data).hexdigest() for name, data in payload.items()}
+    for name, data in payload.items():
+        (root / name).write_bytes(data)
+
+    def records(files):
+        manifest = json.dumps({'files': files}, indent=2, sort_keys=True) + '\n'
+        checksums = ''.join(f'{digest}  {name}\n' for name, digest in files.items())
+        return manifest.encode(), checksums.encode()
+
+    loaded = records(digests)
+    unloaded = records({name: digest for name, digest in digests.items() if name != 'ascent_map_engine'})
+    for key, value in {
+        'ROOT': str(root), 'MARKER': str(marker), 'PROC': str(tmp_path / 'proc'),
+        'ENGINE': digests['ascent_map_engine'], 'SUPERVISOR': digests['native-start.sh'],
+        'LOADED_MANIFEST': sha256(loaded[0]).hexdigest(), 'LOADED_CHECKSUMS': sha256(loaded[1]).hexdigest(),
+        'UNLOADED_MANIFEST': sha256(unloaded[0]).hexdigest(), 'UNLOADED_CHECKSUMS': sha256(unloaded[1]).hexdigest(),
+    }.items():
+        monkeypatch.setattr(unload, key, value)
+    (root / 'manifest.json').write_bytes(loaded[0])
+    (root / 'payload.sha256').write_bytes(loaded[1])
+    command = ['sh', '-c', unload.unload_command()]
+    picker = root / 'ascent_picker_rt'
+    picker.write_bytes(b'unknown')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert not marker.exists()
+    assert (root / 'ascent_map_engine').exists()
+    picker.write_bytes(payload[picker.name])
+    tools = tmp_path / 'bin'
+    tools.mkdir()
+    real_mv = which('mv')
+    fail_move = tools / 'mv'
+    fail_move.write_text(
+        '#!/bin/sh\ncase "$1" in */.mapster-classic-unload/checksums) exit 1 ;; esac\n'
+        f'exec "{real_mv}" "$@"\n',
+    )
+    fail_move.chmod(0o755)
+    env = {**os.environ, 'PATH': f"{tools}:{os.environ['PATH']}"}
+    assert subprocess.run(command, capture_output=True, env=env).returncode != 0
+    assert not marker.exists()
+    assert (root / 'ascent_map_engine').read_bytes() == payload['ascent_map_engine']
+    assert (root / 'manifest.json').read_bytes() == loaded[0]
+    assert (root / 'payload.sha256').read_bytes() == loaded[1]
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_REMOVED'
+    assert marker.is_file()
+    assert not (root / 'ascent_map_engine').exists()
+    assert picker.read_bytes() == payload[picker.name]
+    assert (root / 'manifest.json').read_bytes() == unloaded[0]
+    assert (root / 'payload.sha256').read_bytes() == unloaded[1]
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_REMOVED'

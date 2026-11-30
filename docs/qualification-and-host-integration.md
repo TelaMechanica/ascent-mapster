@@ -93,3 +93,10 @@ From the Mapster root, run
 `python -m tools.build_classic_status_program classic-status.zip` to build the
 read-only worker and print its archive and command pins for AC's reviewed runner.
 The worker archive is distinct from the Classic receiver component archive.
+
+The Classic unload worker requires the marker-aware supervisor and its
+matching control records. It creates the unload marker, waits for the engine
+to stop, removes the engine and verifies the new checksum list. The marker
+directory must already exist. A host fixture checks rollback after a failed
+checksum replacement, preservation of Picker files, and an idempotent retry.
+The worker has yet to be registered in AC+ or qualified on Classic hardware.
