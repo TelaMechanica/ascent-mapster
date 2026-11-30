@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'host'))
 import mapster_lifecycle as lifecycle  # noqa: E402
 
 
-@pytest.mark.parametrize('condition', ['clear', 'running', 'foreign-process', 'unapproved', 'locked', 'interrupted'])
-def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, condition):
+@pytest.mark.parametrize('condition', ['clear', 'running', 'foreign-process', 'unapproved', 'locked', 'interrupted', 'foreign-flag'])
+def test_unload_removes_the_approved_engine_and_map_state(tmp_path, monkeypatch, condition):
     root = tmp_path / 'ascent'
     bin_dir = root / 'bin'
     bin_dir.mkdir(parents=True)
@@ -26,6 +26,9 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
     overlay = bin_dir / 'libascent_frame_overlay.so'
     for path in (engine, starter, bridge, overlay):
         path.write_bytes(path.name.encode())
+    flag = root / 'var' / 'show_map'
+    flag.parent.mkdir()
+    flag.write_bytes(b'foreign' if condition == 'foreign-flag' else b'')
     marker = state / 'mapster.unloaded'
     picker = state / 'ascent_picker_geom'
     picker.write_bytes(b'layout fixture')
@@ -79,7 +82,7 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
     assert picker.read_bytes() == b'layout fixture'
     if condition in ('clear', 'running'):
         assert result == {'ok': True, 'effects': 'REMOVED'}
-        assert not engine.exists()
+        assert not engine.exists() and not flag.exists()
         assert marker.is_file()
         assert lifecycle.status(session) == {'ok': True, 'installed_version': None, 'files_present': False}
         assert manifest.read_text() == ''.join(line for line in original.splitlines(keepends=True)
@@ -87,6 +90,7 @@ def test_unload_removes_only_the_approved_engine(tmp_path, monkeypatch, conditio
     else:
         assert not result['ok']
         assert engine.exists()
+        assert flag.read_bytes() == (b'foreign' if condition == 'foreign-flag' else b'')
         assert not marker.exists()
         assert manifest.read_text() == original
     assert (root / '.mapster-unload-lock').exists() == (condition == 'locked')

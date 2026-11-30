@@ -22,6 +22,7 @@ def _removal_command(*, probe=False):
     manifest="$root/ascent.manifest"
     marker="$state/mapster.unloaded"
     log="$root/var/ascent_map_engine.log"
+    flag="$root/var/show_map"
 
     approved_file() {{
         [ -f "$1" ] && [ ! -L "$1" ] || return 1
@@ -76,6 +77,12 @@ def _removal_command(*, probe=False):
             if [ -f "$lock/engine" ] && [ ! -e "$engine" ] && [ ! -L "$engine" ]; then
                 mv "$lock/engine" "$engine" || restored=no
             fi
+            if [ -f "$lock/show_map" ]; then
+                if [ ! -e "$flag" ] && [ ! -L "$flag" ]; then
+                    mv "$lock/show_map" "$flag" || restored=no
+                else restored=no
+                fi
+            fi
             if [ "$changed" = yes ]; then
                 if approved_file "$engine" {ENGINE_DIGEST}; then
                     mv "$lock/original" "$manifest" || restored=no
@@ -103,6 +110,8 @@ def _removal_command(*, probe=False):
     if [ -e "$marker" ]; then test -f "$marker"; fi
     test ! -L "$root/var"
     if [ -e "$root/var" ]; then test "$(readlink -f "$root/var")" = "$root/var"; fi
+    test ! -L "$flag"
+    if [ -e "$flag" ]; then test -f "$flag" && test ! -s "$flag"; fi
     test ! -L "$log"
     if [ -e "$log" ]; then test -f "$log"; fi
 
@@ -142,16 +151,18 @@ def _removal_command(*, probe=False):
     cmp -s "$manifest" "$lock/original"
     mv "$engine" "$lock/engine"
     changed=yes
+    if [ -e "$flag" ]; then mv "$flag" "$lock/show_map"; fi
     mv "$lock/remaining" "$manifest"
     (cd "$root" && sha256sum -c ascent.manifest >/dev/null 2>&1)
     test ! -e "$engine"
     test ! -L "$engine"
+    test ! -e "$flag"
+    test ! -L "$flag"
     test -f "$marker"
     pids=$(owned_pids)
     test -z "$pids"
-    rm -f "$log"
-    rm -f "$lock/engine"
     finished=yes
+    rm -f "$log" "$lock/engine" "$lock/show_map"
     sync
     echo MAPSTER_ENGINE_REMOVED
     """.replace('@@', '$')
