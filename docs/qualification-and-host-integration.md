@@ -138,3 +138,9 @@ Build the reviewed migration worker with
 `python -m tools.build_classic_status_program classic-migrate.zip --action migrate`.
 Use `classic-migration.zip` for the separate staged control files. The
 migration command has its own approval and leaves the runtime stopped.
+
+The activation worker checks the exact migrated control records and shared
+payload, then invokes the verified supervisor. It requires the supervisor
+lease and the expected Mapster, Picker, overlay and bridge processes before
+returning success. A failed startup attempts to stop the runtime it enabled.
+Visible output still requires a receiver display check.

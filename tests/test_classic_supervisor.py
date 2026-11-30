@@ -514,3 +514,50 @@ def test_classic_migration_worker_through_ac_reviewed_runner(tmp_path):
     assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': 'MIGRATED'}
     with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
+
+
+def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    from host import mapster_classic_activate as activate
+
+    root = tmp_path / 'native'
+    root.mkdir()
+    lease = tmp_path / 'lease'
+    proc = tmp_path / 'proc'
+    proc.mkdir()
+    marker = tmp_path / 'state' / 'mapster.unloaded'
+    names = ('ascent_map_engine', 'ascent_picker_rt', 'ascent_picker_overlay', 'ascent_runtime_bridge')
+    files = {'manifest.json': b'fixture'}
+    for name in names:
+        files[name] = name.encode()
+    lines = ['#!/bin/sh', 'set -e', 'case "$1" in', 'start)']
+    for pid, name in enumerate(names, start=42):
+        lines.extend([f'mkdir -p "{proc / str(pid)}"', f'ln -s "{root / name}" "{proc / str(pid) / "exe"}"'])
+    lines.extend([f'touch "{lease}";;', f'stop) rm -f "{root / ".enabled"}";;', 'esac'])
+    files['native-start.sh'] = ('\n'.join(lines) + '\n').encode()
+    files['payload.sha256'] = ''.join(
+        f'{sha256(files[name]).hexdigest()}  {name}\n' for name in (*names, 'native-start.sh')
+    ).encode()
+    for name, data in files.items():
+        (root / name).write_bytes(data)
+    for key, value in {
+        'ROOT': str(root), 'MARKER': str(marker), 'PROC': str(proc),
+        'SUPERVISOR_LOCK': str(tmp_path / 'supervisor-lock'), 'SUPERVISOR_LEASE': str(lease),
+        'SUPERVISOR': sha256(files['native-start.sh']).hexdigest(),
+        'LOADED_MANIFEST': sha256(files['manifest.json']).hexdigest(),
+        'LOADED_CHECKSUMS': sha256(files['payload.sha256']).hexdigest(),
+    }.items():
+        monkeypatch.setattr(activate, key, value)
+    command = ['sh', '-c', activate.activation_command()]
+    (root / 'ascent_picker_rt').write_bytes(b'tampered')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert not (root / '.enabled').exists()
+    (root / 'ascent_picker_rt').write_bytes(files['ascent_picker_rt'])
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_ACTIVATED'
+    assert marker.parent.is_dir()
+    assert (root / '.enabled').is_file()
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_ACTIVATED'
+    (proc / '43/exe').unlink()
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert (root / '.enabled').is_file()
