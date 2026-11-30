@@ -433,3 +433,63 @@ def test_classic_load_worker_through_ac_reviewed_runner(tmp_path):
     assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': 'RESTORED'}
     with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
+
+
+def test_classic_supervisor_migration_rejects_active_runtime_and_rolls_back(tmp_path, monkeypatch):
+    from hashlib import sha256
+    import os
+    from shutil import which
+
+    from host import mapster_classic_migrate as migrate
+
+    root = tmp_path / 'runtime'
+    stage = tmp_path / 'stage'
+    root.mkdir()
+    stage.mkdir()
+    picker = root / 'ascent_picker_rt'
+    picker.write_bytes(b'picker')
+    picker_digest = sha256(picker.read_bytes()).hexdigest()
+
+    def write_payload(directory, supervisor):
+        digest = sha256(supervisor).hexdigest()
+        manifest = b'manifest ' + supervisor
+        checksums = f'{digest}  native-start.sh\n{picker_digest}  {picker.name}\n'.encode()
+        records = {'native-start.sh': supervisor, 'manifest.json': manifest, 'payload.sha256': checksums}
+        for name, content in records.items():
+            (directory / name).write_bytes(content)
+        return records
+
+    old = write_payload(root, b'legacy')
+    new = write_payload(stage, b'marker-aware')
+    for name, key in (('native-start.sh', 'SUPERVISOR'), ('manifest.json', 'MANIFEST'),
+                      ('payload.sha256', 'CHECKSUMS')):
+        monkeypatch.setattr(migrate, 'LEGACY_' + key, sha256(old[name]).hexdigest())
+        monkeypatch.setattr(migrate, key if key == 'SUPERVISOR' else 'LOADED_' + key,
+                            sha256(new[name]).hexdigest())
+    supervisor_lock = tmp_path / 'supervisor-lock'
+    lease = tmp_path / 'lease'
+    for key, path in {'ROOT': root, 'STAGING': stage, 'SUPERVISOR_LOCK': supervisor_lock,
+                      'SUPERVISOR_LEASE': lease}.items():
+        monkeypatch.setattr(migrate, key, str(path))
+
+    command = ['sh', '-c', migrate.migrate_command()]
+    for active in (root / '.enabled', supervisor_lock, lease):
+        active.touch()
+        assert subprocess.run(command, capture_output=True).returncode != 0
+        assert {name: (root / name).read_bytes() for name in old} == old
+        active.unlink()
+
+    tools = tmp_path / 'bin'
+    tools.mkdir()
+    shim = tools / 'mv'
+    shim.write_text('#!/bin/sh\ncase "$1" in */next-manifest.json) exit 1 ;; esac\n'
+                    f'exec "{which("mv")}" "$@"\n')
+    shim.chmod(0o755)
+    env = {**os.environ, 'PATH': f"{tools}:{os.environ['PATH']}"}
+    assert subprocess.run(command, capture_output=True, env=env).returncode != 0
+    assert {name: (root / name).read_bytes() for name in old} == old
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_MIGRATED'
+    assert {name: (root / name).read_bytes() for name in new} == new
+    assert picker.read_bytes() == b'picker'
+    assert not (root / '.enabled').exists()
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_MIGRATED'

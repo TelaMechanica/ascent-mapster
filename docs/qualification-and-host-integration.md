@@ -127,3 +127,9 @@ and checksum list. It changes no Picker binaries or map data. The legacy
 supervisor must be verified stopped before switching these records. A
 receiver with an old supervisor still running cannot honor the unload marker.
 This archive does not deploy or activate the supervisor.
+
+The migration command refuses an enabled runtime, a supervisor lock or an
+active lease. It verifies the legacy and staged records, backs up all three
+control files, and verifies the replacement against the shared payload before
+returning success. A failed replacement restores the original files. The
+command leaves activation to the receiver adapter.
