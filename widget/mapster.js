@@ -934,7 +934,7 @@ function rcZoomPanel(){
     +(aircraft?`<button class="action" id="rcApply"${z.target?'':' disabled'}>APPLY TO RECEIVER</button>`:
     `<button class="action" id="rcSave">SAVE HOST SESSION</button>`
     +`<button class="secondary" id="rcStart"${z.running||!z.binding?' disabled':''}>START HOST SESSION</button>`
-    +`<button class="secondary" id="rcStop"${z.running||z.enabled_saved?'':' disabled'}>STOP HOST SESSION</button>`)+`</div>`;
+    +`<button class="secondary" id="rcStop"${z.running||z.enabled_saved?'':' disabled'}>STOP HOST SESSION</button>`)+`<button class="secondary" id="rcRefresh">REFRESH RECEIVER SETTINGS</button></div>`;
   body+=notice('Apply saves aircraft RC zoom on the VRX; it requires a connected receiver, which the Ascent Control host provides. Host sources require the host RC stream.','warn');
   return panel('MAP ZOOM FROM AN RC CHANNEL',body);
 }
@@ -963,6 +963,11 @@ function bindRcZoom(){
   for(const id of ['rcEnabled','rcCh','rcSrc','rcMode','rcZmin','rcZmax'])
     $('#'+id)?.addEventListener('change',()=>{state.rcZoomDraft=collect();state.rcZoomDirty=true;state.rcZoomMode=$('#rcMode').value;render();});
   $$('[data-rcband]').forEach(el=>el.addEventListener('change',()=>{state.rcZoomDraft=collect();state.rcZoomDirty=true;}));
+  $('#rcRefresh')?.addEventListener('click',()=>act(async()=>{
+    const refreshed=await fetchJson('/api/rc-zoom');
+    state.rcZoom=refreshed;
+    state.rcZoomDraft=null;state.rcZoomDirty=false;
+  }));
   $('#rcApply')?.addEventListener('click',()=>act(async()=>{
     const target=z.target;
     if(!target) throw Error('Read the selected receiver before applying RC zoom.');
