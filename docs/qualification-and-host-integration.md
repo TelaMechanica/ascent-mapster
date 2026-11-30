@@ -36,3 +36,15 @@ for the existing map package and receiver runtime contract.
 
 Host-side in AC+. Not part of the Mapster package. The MAPS "Widget Layout" tab is
 a host hand-off.
+
+## Classic receiver component archive
+
+Run `python tools/build_classic_receiver_package.py NATIVE_GND485 classic-components.zip`
+with the preserved revision 12 files from the Industrial qualification tree.
+The builder checks the Mapster engine, bridge, and shared reference hashes.
+The archive contains the engine, bridge, and a component inventory. Picker
+binaries and the shared launchers remain outside it. The inventory records
+the legacy shared hashes for comparison during integration.
+
+This archive is for offline integration. Classic Load, Update, Unload, and
+Status still require independent ownership checks and receiver adapters.
