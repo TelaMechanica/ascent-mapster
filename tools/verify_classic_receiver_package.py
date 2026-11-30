@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from ascent_core.widget_sdk import MAX_ARCHIVE_BYTES, verify_release_payload
 from build_classic_receiver_package import COMPONENTS, SHARED_REFERENCE
 
 
@@ -71,6 +70,8 @@ def receiver_install_plan(path: Path, identity: dict, observed: dict) -> dict:
 
 
 def verify(path: Path) -> dict:
+    from ascent_core.widget_sdk import MAX_ARCHIVE_BYTES, verify_release_payload
+
     with path.open('rb') as stream:
         archive = stream.read(MAX_ARCHIVE_BYTES + 1)
     return verify_release_payload(

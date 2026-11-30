@@ -68,3 +68,40 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
     finally:
         supervisor.terminate()
         supervisor.wait(timeout=5)
+
+
+def test_classic_supervisor_update_keeps_control_records_in_sync(monkeypatch):
+    import json
+    from hashlib import sha256
+
+    tools = Path(__file__).resolve().parents[1] / 'tools'
+    monkeypatch.syspath_prepend(str(tools))
+    import verify_classic_receiver_package as package
+
+    legacy = b'legacy fixture'
+    candidate = b'candidate fixture'
+    previous_digest = sha256(legacy).hexdigest()
+    candidate_digest = sha256(candidate).hexdigest()
+    picker_digest = sha256(b'picker fixture').hexdigest()
+    files = {'native-start.sh': previous_digest, 'ascent_picker_rt': picker_digest}
+    checksums = f'{previous_digest}  native-start.sh\n{picker_digest}  ascent_picker_rt\n'
+    original = {
+        'native-start.sh': legacy,
+        'manifest.json': json.dumps({'files': files, 'revision': 12}).encode(),
+        'payload.sha256': checksums.encode(),
+    }
+    monkeypatch.setattr(package, 'LEGACY_CONTROL_FILES',
+                        {name: sha256(data).hexdigest() for name, data in original.items()})
+    monkeypatch.setattr(package, 'SUPERVISOR_SHA256', candidate_digest)
+    updated = package.supervisor_update_plan(original, candidate)
+
+    assert updated['native-start.sh'] == candidate
+    manifest = json.loads(updated['manifest.json'])
+    assert manifest['files'] == dict(files, **{'native-start.sh': candidate_digest})
+    assert manifest['lifecycle_candidate']['hardware_qualified'] is False
+    assert updated['payload.sha256'].decode() == checksums.replace(previous_digest, candidate_digest)
+    for name in original:
+        with pytest.raises(ValueError, match=name):
+            package.supervisor_update_plan({**original, name: b'tampered'}, candidate)
+    with pytest.raises(ValueError, match='candidate differs'):
+        package.supervisor_update_plan(original, b'tampered')
