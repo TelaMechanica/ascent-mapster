@@ -692,6 +692,7 @@ function mapsDeployPanel(){
   body+=kv('Mapster on VRX', v?.widget_active?val('ON SCREEN','good')
       :(!v?.connected?val('NOT CONNECTED','muted')
         :v?.map_file_missing?val('MAP FILE MISSING — PRESS LOAD MAP DATASET TO SEND IT AGAIN','bad')
+        :v?.overlay_attached===true?val('OVERLAY ATTACHED','good')
         :v?.overlay?.live===false?val('OVERLAY STATUS UNAVAILABLE','warnc')
         :v?.engine_publishing?val('DISPLAY STATUS NOT CONFIRMED','warnc')
         :val(v.renderer||'IDLE','warnc')),false);
