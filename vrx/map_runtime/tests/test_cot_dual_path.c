@@ -51,7 +51,7 @@ int main(void)
     CHECK_EQI(OBJ.ext_updated, 1, "it refreshes the marker instead");
     CHECK(o != 0, "the marker exists");
     if (o) {
-        CHECK(strcmp(o->label, "MERL") == 0, "and carries the callsign");
+        CHECK(strcmp(o->label, "Fixture") == 0, "and carries the callsign");
         CHECK(strcmp(o->team, "Cyan") == 0, "and the team, so it draws as one");
     }
     /* ---- clearing between flights -------------------------------------- */
@@ -78,7 +78,7 @@ int main(void)
             const a_object *c = a_obj_at(&OBJ, i);
             if (c && c->used) { left = c; break; }
         }
-        CHECK(left && strcmp(left->label, "MERL") == 0,
+        CHECK(left && strcmp(left->label, "Fixture") == 0,
               "the person who is still transmitting is still on the map");
 
         /* And the whole-store clear, for a genuinely fresh start. */
