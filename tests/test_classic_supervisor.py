@@ -4,8 +4,11 @@ from pathlib import Path
 import subprocess
 import time
 
+import pytest
 
-def test_classic_supervisor_stops_only_mapster(tmp_path):
+
+@pytest.mark.parametrize('starts_unloaded', [False, True])
+def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
     project = Path(__file__).resolve().parents[1]
     source = (project / 'receiver' / 'classic-supervisor.sh').read_text()
     root = tmp_path / 'native'
@@ -41,19 +44,27 @@ def test_classic_supervisor_stops_only_mapster(tmp_path):
             time.sleep(0.02)
         raise AssertionError('Supervisor did not settle')
 
+    map_name = 'ascent_map_engine'
+    shared = [name for name in names if name != map_name]
+    if starts_unloaded:
+        marker.touch()
     supervisor = subprocess.Popen(['sh', str(candidate), 'supervise'])
     try:
-        wait_for(lambda: all(pid(name) for name in names))
-        original = {name: pid(name) for name in names}
-        marker.touch()
-        wait_for(lambda: not Path(f'/proc/{original["ascent_map_engine"]}').exists())
+        wait_for(lambda: all(pid(name) for name in shared))
+        original_shared = {name: pid(name) for name in shared}
+        original_map = None
+        if not starts_unloaded:
+            wait_for(lambda: pid(map_name))
+            original_map = pid(map_name)
+            marker.touch()
+            wait_for(lambda: not Path(f'/proc/{original_map}').exists())
         time.sleep(0.18)
         assert supervisor.poll() is None
-        assert all(pid(name) == original[name] for name in names)
-        assert all(Path(f'/proc/{original[name]}').exists() for name in names if name != 'ascent_map_engine')
+        assert pid(map_name) == original_map
+        assert all(Path(f'/proc/{value}').exists() for value in original_shared.values())
         marker.unlink()
-        wait_for(lambda: pid('ascent_map_engine') not in (None, original['ascent_map_engine']))
-        assert all(pid(name) == original[name] for name in names if name != 'ascent_map_engine')
+        wait_for(lambda: pid(map_name) not in (None, original_map))
+        assert {name: pid(name) for name in shared} == original_shared
     finally:
         supervisor.terminate()
         supervisor.wait(timeout=5)
