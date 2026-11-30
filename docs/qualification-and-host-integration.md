@@ -39,8 +39,11 @@ Use `python tools/verify_bench_kit.py KIT.zip --sha256 RELEASE_SHA256` to check
 the outer release digest and every inventoried file before staging. The
 4031 kit SHA-256 is
 `013c8591c7474a3673c4f7e4429c59db75369cd6eeca1c0b04a703aca506bf6c`.
-Import the desktop ZIP for
-local tile building. Use the selected receiver's Load action in Widget Manager
+For Windows AC+ 4033 use `ascent-mapster-bench-a247adf.zip`, included in
+the portable 4033 build and available separately in the private draft.
+Its receiver tabs follow the reviewed view's receiver binding. The
+receiver payloads and descriptors from the 4031 kit also apply to 4033.
+Import the desktop ZIP for local tile building. Use the selected receiver's Load action in Widget Manager
 for receiver features. A desktop import alone does not load a receiver.
 
 An earlier MAX bench build verified deployment, slot selection and recovery on
