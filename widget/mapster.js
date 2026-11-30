@@ -244,6 +244,14 @@ function cotPanel(){
   let body='<p class="muted">Receive-only ATAK/CoT listener on this PC. It plots players on the map above and forwards each to the goggles; it never transmits to the network. Receiver-side CoT does not require this.</p>';
   body+=`<button class="secondary" id="cotReceiverRefresh"${c.receiverBusy?' disabled':''}>READ RECEIVER COT STATUS</button>`;
   if(c.receiverError)body+=notice(humanError(c.receiverError),'warn');
+  const receiver=c.receiver;
+  if(receiver?.observed===true){
+    body+=kv('Receiver interfaces joined',String(receiver.joined_interfaces??0),false)
+      +kv('Receiver datagrams',String(receiver.mesh_datagrams??0),false)
+      +kv('Receiver contacts',String(receiver.contacts??0),false);
+  }else if(c.receiverReadAt){
+    body+=kv('Receiver CoT status','Unavailable',false);
+  }
   body+=`<div class="kv"><span>PC interface</span><span>`
     +(ifs.length?`<select id="cotIface"${running?' disabled':''}>`
         +`<option value="">ALL usable interfaces (recommended)</option>${opts}</select>`
