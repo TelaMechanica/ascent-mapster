@@ -41,6 +41,8 @@ a host hand-off.
 
 Run `python tools/build_classic_receiver_package.py NATIVE_GND485 classic-components.zip`
 with the preserved revision 12 files from the Industrial qualification tree.
+Run `python tools/verify_classic_receiver_package.py classic-components.zip`
+with the AC Widget SDK on Python’s module search path to check the exact archive.
 The builder checks the Mapster engine, bridge, and shared reference hashes.
 The archive contains the engine, bridge, and a component inventory. Picker
 binaries and the shared launchers remain outside it. The inventory records
