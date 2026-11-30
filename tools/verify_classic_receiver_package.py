@@ -1,6 +1,7 @@
 """Verify the exact offline Classic Mapster component archive."""
 
 from argparse import ArgumentParser
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -20,6 +21,34 @@ FILE_DIGESTS = {
 # marker-aware candidate before proposing any Mapster component writes.
 SUPERVISOR_SHA256 = 'b81b9ae3432516a930c87d6aea66508d922861cc1c2530f2b7c454034e49d268'
 SHARED_REQUIREMENTS = {**SHARED_REFERENCE, 'native-start.sh': SUPERVISOR_SHA256}
+
+
+LEGACY_CONTROL_FILES = {
+    'native-start.sh': SHARED_REFERENCE['native-start.sh'],
+    'manifest.json': '1ebf316e1b2c75683ed8cbf74a25cc0d929f58966fde4922c68ae088e6aab1b2',
+    'payload.sha256': '3d5929425c601b5ea8096051a985effcaf991a43ff282b539f9d88574f67b232',
+}
+
+
+def supervisor_update_plan(observed: dict, supervisor: bytes) -> dict:
+    """Prepare one coordinated update from exact legacy control-file bytes."""
+    if set(observed) != set(LEGACY_CONTROL_FILES):
+        raise ValueError('Classic supervisor control inventory is incomplete')
+    for name, digest in LEGACY_CONTROL_FILES.items():
+        if not isinstance(observed[name], bytes) or sha256(observed[name]).hexdigest() != digest:
+            raise ValueError(f'Classic supervisor control file differs: {name}')
+    if not isinstance(supervisor, bytes) or sha256(supervisor).hexdigest() != SUPERVISOR_SHA256:
+        raise ValueError('Classic supervisor candidate differs')
+    manifest = json.loads(observed['manifest.json'])
+    manifest['files']['native-start.sh'] = SUPERVISOR_SHA256
+    manifest['lifecycle_candidate'] = {'source_revision': 12, 'hardware_qualified': False}
+    previous = f"{LEGACY_CONTROL_FILES['native-start.sh']}  native-start.sh".encode('ascii')
+    updated = f'{SUPERVISOR_SHA256}  native-start.sh'.encode('ascii')
+    return {
+        'native-start.sh': supervisor,
+        'manifest.json': (json.dumps(manifest, indent=2, sort_keys=True) + '\n').encode(),
+        'payload.sha256': observed['payload.sha256'].replace(previous, updated),
+    }
 
 
 def receiver_install_plan(path: Path, identity: dict, observed: dict) -> dict:

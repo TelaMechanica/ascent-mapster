@@ -63,3 +63,9 @@ match, including the marker-aware supervisor. It declines the historical
 combined supervisor, missing shared files and different installed component
 hashes. This is a planning check. The caller must still prove device identity
 and inventory freshness and verify the result of each receiver transaction.
+
+The offline supervisor upgrade planner accepts only the exact revision 12
+launcher, manifest and checksum list. It produces a coordinated set of three
+replacement files, labels the result as an unqualified lifecycle candidate,
+and preserves the other payload checksums. A receiver adapter must still
+apply and verify the set as one transaction.
