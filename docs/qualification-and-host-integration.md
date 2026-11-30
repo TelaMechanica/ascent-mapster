@@ -168,3 +168,10 @@ The stock staging worker verifies every member, then creates the runtime in
 a new directory. It accepts an exact inactive staging retry and preserves
 unrelated or existing widget installations. It leaves the runtime disabled
 and writes no vendor boot or GUI launcher files.
+
+Build the stock staging and activation workers with the reviewed worker
+builder using `--action install` and `--action activate_stock`. Stock
+activation requires the verified Mapster engine and bridge to be running.
+It does not require Picker components. Activation starts the current
+runtime but leaves persistent boot and display integration to a separate
+receiver step.

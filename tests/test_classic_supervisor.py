@@ -523,10 +523,12 @@ def test_classic_migration_worker_through_ac_reviewed_runner(tmp_path):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
 
 
-def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkeypatch):
+@pytest.mark.parametrize('stock', [False, True])
+def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkeypatch, stock):
     from hashlib import sha256
 
     from host import mapster_classic_activate as activate
+    from host import mapster_classic_stock_activate as stock_activate
 
     root = tmp_path / 'native'
     root.mkdir()
@@ -535,6 +537,8 @@ def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkey
     proc.mkdir()
     marker = tmp_path / 'state' / 'mapster.unloaded'
     names = ('ascent_map_engine', 'ascent_picker_rt', 'ascent_picker_overlay', 'ascent_runtime_bridge')
+    if stock:
+        names = ('ascent_map_engine', 'ascent_runtime_bridge')
     files = {'manifest.json': b'fixture'}
     for name in names:
         files[name] = name.encode()
@@ -556,11 +560,16 @@ def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkey
         'LOADED_CHECKSUMS': sha256(files['payload.sha256']).hexdigest(),
     }.items():
         monkeypatch.setattr(activate, key, value)
-    command = ['sh', '-c', activate.activation_command()]
-    (root / 'ascent_picker_rt').write_bytes(b'tampered')
+    if stock:
+        monkeypatch.setattr(stock_activate, 'FILES', {
+            name: sha256(files[name]).hexdigest() for name in ('native-start.sh', 'manifest.json', 'payload.sha256')
+        })
+    command = ['sh', '-c', (stock_activate if stock else activate).activation_command()]
+    checked_file = names[1]
+    (root / checked_file).write_bytes(b'tampered')
     assert subprocess.run(command, capture_output=True).returncode != 0
     assert not (root / '.enabled').exists()
-    (root / 'ascent_picker_rt').write_bytes(files['ascent_picker_rt'])
+    (root / checked_file).write_bytes(files[checked_file])
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_ACTIVATED'
     assert marker.parent.is_dir()
     assert (root / '.enabled').is_file()
@@ -625,3 +634,21 @@ def test_classic_stock_stage_is_create_only(tmp_path, monkeypatch):
     assert all((root / name).stat().st_mode & 0o111 for name in data)
     foreign.touch()
     assert subprocess.run(command, capture_output=True).returncode != 0
+
+
+@pytest.mark.parametrize(('action', 'marker', 'effect'), [
+    ('install', 'MAPSTER_CLASSIC_STOCK_STAGED', 'STAGED'),
+    ('activate_stock', 'MAPSTER_CLASSIC_ACTIVATED', 'ACTIVATED'),
+])
+def test_classic_stock_workers_through_reviewed_runner(tmp_path, action, marker, effect):
+    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    from tools.build_classic_status_program import build
+
+    path = tmp_path / 'worker.zip'
+    program = ReceiverProgram(**build(path, action))
+
+    def execute(command, timeout):
+        assert marker in command and timeout == 45
+        return {'rc': 0, 'stdout': marker}
+
+    assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': effect}

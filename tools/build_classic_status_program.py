@@ -10,6 +10,8 @@ from host.mapster_classic_activate import activation_command
 from host.mapster_classic_inventory import inventory_command
 from host.mapster_classic_load import restore_command
 from host.mapster_classic_migrate import migrate_command
+from host.mapster_classic_stock_activate import activation_command as stock_activation_command
+from host.mapster_classic_stock_install import install_command
 from host.mapster_classic_unload import unload_command
 
 
@@ -19,13 +21,17 @@ WORKER = 'host/mapster_classic_inventory.py'
 def build(output: Path, action: str = 'status') -> dict:
     unload_files = (WORKER, 'host/mapster_classic_unload.py')
     migrate_files = (*unload_files, 'host/mapster_classic_migrate.py')
+    activate_files = (*migrate_files, 'host/mapster_classic_activate.py')
+    stock_install = 'host/mapster_classic_stock_install.py'
     programs = {
         'status': ((WORKER,), 'mapster_classic_inventory', inventory_command, 20),
         'unload': (unload_files, 'mapster_classic_unload', unload_command, 35),
         'load': ((*unload_files, 'host/mapster_classic_load.py'), 'mapster_classic_load', restore_command, 35),
         'migrate': (migrate_files, 'mapster_classic_migrate', migrate_command, 35),
-        'activate': ((*migrate_files, 'host/mapster_classic_activate.py'),
-                     'mapster_classic_activate', activation_command, 45),
+        'activate': (activate_files, 'mapster_classic_activate', activation_command, 45),
+        'install': ((WORKER, stock_install), 'mapster_classic_stock_install', install_command, 45),
+        'activate_stock': ((*activate_files, stock_install, 'host/mapster_classic_stock_activate.py'),
+                           'mapster_classic_stock_activate', stock_activation_command, 45),
     }
     files, module, command, timeout = programs[action]
     root = Path(__file__).resolve().parents[1]
@@ -47,6 +53,6 @@ def build(output: Path, action: str = 'status') -> dict:
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--action', choices=('status', 'unload', 'load', 'migrate', 'activate'), default='status')
+    parser.add_argument('--action', choices=('status', 'unload', 'load', 'migrate', 'activate', 'install', 'activate_stock'), default='status')
     args = parser.parse_args()
     print(json.dumps(build(args.output, args.action), indent=2))
