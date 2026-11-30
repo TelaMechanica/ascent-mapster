@@ -75,11 +75,6 @@ const serviceModeIsUp = () => false;
 const widgetPreflight = () => null;
 const reloadWidgetPreflight = async () => {};
 function rcIdentityPanel(){ return ''; }
-function openWidgetManager(){
-  alert('Widget software lifecycle (install / update / load / show-hide) is managed '
-      + 'by the Ascent Control host. The standalone Mapster widget configures map '
-      + 'datasets and RC zoom only.');
-}
 
 /* ---- app state + render loop --------------------------------------------- */
 const state = { view:'maps', mode:'configuration' };
@@ -989,13 +984,12 @@ function renderMaps(){
   }
   if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
   if(m.error) out+=notice(humanError(m.error),'error');
-  if(!hostOnly)out+=panel('MAPSTER SOFTWARE','<p>The Ascent Control host owns INSTALL / UPDATE of the Mapster engine software on a receiver (the private, hash-pinned payload and the GlassesUI relaunch). Once a receiver carries it, this standalone widget LOADS and CLEARS map datasets, selects stored maps, reads status and drives RC zoom against the configured receiver.</p><button class="secondary" id="mapsterEngineInstall">ABOUT MAPSTER SOFTWARE</button>');
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
   out+=`<div class="toolbar"><div class="segmented segmented-3">`
     +modeBtn('packages','MAP BUILDER')+modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT')+`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
   if(m.view==='layout'){
-    out+=notice('Widget geometry and display profiles are edited in the Ascent Control host (Widget Layout), where Mapster and Picker are placed together. The standalone widget does not carry that editor.');
+    out+=notice('Set Mapster position and size in Ascent Control under Widgets → Widget Layout.');
     $('#content').innerHTML=out; bindMapsView(); return;
   }
   out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
@@ -1032,7 +1026,6 @@ function bindMaps(){
     bindCot();
     if(!cotState().doc&&!cotState().error) reloadCot().then(()=>{ if(state.view==='maps') render(); });
   }
-  $('#mapsterEngineInstall')?.addEventListener('click',openWidgetManager);
   const sync=()=>{
     f.lat=$('#mapLat')?.value??f.lat; f.lon=$('#mapLon')?.value??f.lon;
     f.width=$('#mapW')?.value??f.width; f.height=$('#mapH')?.value??f.height;

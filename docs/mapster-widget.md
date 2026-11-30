@@ -60,9 +60,8 @@ overlay are **already installed** (the bridge must be listening). Installing tha
 software stays the **AC+ host's Widget Manager lifecycle**: it needs the private,
 hash-pinned engine payload (`tools/build_max_receiver_package.py` — binaries not in
 this repo), the guarded install/rollback (`receiver/install-max.sh` is a deliberate
-skeleton), and the GlassesUI relaunch. The widget does not half-wire that; its
-`MAPSTER SOFTWARE` panel points INSTALL/UPDATE at the host and its deploy path
-operates only on the dataset.
+skeleton), and the GlassesUI relaunch. Manage the receiver software in Ascent
+Control. The Mapster receiver page manages the dataset and its display.
 
 ## Host checks
 
