@@ -222,3 +222,9 @@ bridge predecessor. Stock Classic Update adds the passive RC startup hook
 to a verified earlier stock installation. The descriptors declare host
 adapters. The host still checks the receiver identity, state and package
 hashes before accepting any operation.
+
+The stock startup restore worker requires the verified unloaded control
+records and an absent Mapster engine. It restores only the known display
+and Ground startup edits from verified backups. A foreign launcher blocks
+the operation before replacement. A failed second replacement restores the
+first. Running vendor processes continue until their next launch.

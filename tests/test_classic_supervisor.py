@@ -714,3 +714,57 @@ def test_lifecycle_descriptor_matches_acplus(profile):
     host = pytest.importorskip('ascent_core.mapster_widget_program')
     descriptor = Path(__file__).resolve().parents[1] / 'release' / (profile + '-lifecycle.json')
     assert loads(descriptor.read_text()) == host.mapster_receiver_lifecycle(profile)
+
+
+def test_stock_classic_detach_preserves_foreign_launchers_and_rolls_back(tmp_path, monkeypatch):
+    from hashlib import sha256
+    import os
+    from shutil import which
+
+    from host import mapster_classic_stock_detach as detach
+
+    root = tmp_path / 'runtime'
+    vendor = tmp_path / 'vendor'
+    root.mkdir()
+    vendor.mkdir()
+    marker = tmp_path / 'mapster.unloaded'
+    marker.touch()
+    gui, ground = vendor / 'gui_run.sh', vendor / 'fpv_gnd_run.sh'
+    gui_old, gui_new = b'original gui', b'mapster gui'
+    ground_old, ground_new = b'original ground', b'mapster ground'
+    digest = lambda data: sha256(data).hexdigest()
+    for path, data in ((gui, gui_new), (ground, ground_new)):
+        path.write_bytes(data)
+        path.chmod(0o755)
+    for name, data in {
+        'gui_run.original.sh': gui_old, 'fpv_gnd_run.original.sh': ground_old,
+        'manifest.json': b'manifest', 'payload.sha256': b'',
+    }.items():
+        (root / name).write_bytes(data)
+    monkeypatch.setattr(detach, 'ROOT', str(root))
+    monkeypatch.setattr(detach, 'MARKER', str(marker))
+    monkeypatch.setattr(detach, 'UNLOADED_MANIFEST', digest(b'manifest'))
+    monkeypatch.setattr(detach, 'UNLOADED_CHECKSUMS', digest(b''))
+    monkeypatch.setattr(detach.display, 'GUI', str(gui))
+    monkeypatch.setattr(detach.display, 'FILES', {'gui_run.native.sh': digest(gui_new)})
+    monkeypatch.setattr(detach.display, 'STOCK_GUI', digest(gui_old))
+    monkeypatch.setattr(detach.observer, 'LAUNCHER', str(ground))
+    monkeypatch.setattr(detach.observer, 'STOCK_LAUNCHER', digest(ground_old))
+    monkeypatch.setattr(detach.observer, 'OBSERVER_LAUNCHER', digest(ground_new))
+    command = ['sh', '-c', detach.detach_command()]
+    ground.write_bytes(b'foreign')
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert gui.read_bytes() == gui_new and ground.read_bytes() == b'foreign'
+    ground.write_bytes(ground_new)
+    tools = tmp_path / 'bin'
+    tools.mkdir()
+    shim = tools / 'mv'
+    shim.write_text('#!/bin/sh\ncase "$2" in */next-ground) exit 1 ;; esac\n'
+                    f'exec "{which("mv")}" "$@"\n')
+    shim.chmod(0o755)
+    env = {**os.environ, 'PATH': f"{tools}:{os.environ['PATH']}"}
+    assert subprocess.run(command, capture_output=True, env=env).returncode != 0
+    assert gui.read_bytes() == gui_new and ground.read_bytes() == ground_new
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_STARTUP_RESTORED'
+    assert gui.read_bytes() == gui_old and ground.read_bytes() == ground_old
+    assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_STARTUP_RESTORED'
