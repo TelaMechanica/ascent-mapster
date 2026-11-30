@@ -52,6 +52,7 @@ FILES = (
     'widget/vendor/leaflet/leaflet.js',
     'receiver/S99zascent',
     'receiver/ascent-start.sh',
+    'receiver/install-max.sh',
     'docs/mapster-widget.md',
 )
 

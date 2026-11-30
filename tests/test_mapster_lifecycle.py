@@ -111,3 +111,68 @@ def test_standalone_archive_supplies_the_receiver_lifecycle_module(tmp_path):
         'import sys; sys.path.insert(0, sys.argv[1]); import widget_server', str(host),
     ], env={**os.environ, 'MAPSTER_DATA_DIR': str(tmp_path / 'data')}, capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr.decode()
+
+
+@pytest.mark.parametrize('case', ['fresh', 'reload', 'bad-upload', 'foreign-file', 'interrupted'])
+def test_receiver_install_transaction(tmp_path, case):
+    project = Path(__file__).resolve().parents[1]
+    script = (project / 'receiver/install-max.sh').read_text()
+    root = tmp_path / 'opt/ascent'
+    runtime = tmp_path / 'usrdata/ascent/runtime'
+    state = tmp_path / 'usrdata/ascent/widget_state'
+    boot = tmp_path / 'etc/init.d/S99zascent'
+    for remote, path in {'/opt/ascent': root, '/usrdata/ascent/runtime': runtime,
+                         '/usrdata/ascent/widget_state': state, '/etc/init.d/S99zascent': boot}.items():
+        script = script.replace(remote, str(path))
+    destinations = {
+        'ascent_map_engine': [root / 'bin/ascent_map_engine'],
+        'ascent_runtime_bridge': [root / 'bin/ascent_runtime_bridge', runtime / 'ascent_runtime_bridge'],
+        'libascent_frame_overlay.so': [root / 'bin/libascent_frame_overlay.so'],
+        'ascent-start.sh': [root / 'ascent-start.sh'],
+        'S99zascent': [boot],
+    }
+    payload = tmp_path / 'payload'
+    payload.mkdir()
+    import re
+    for name in destinations:
+        content = name.encode()
+        (payload / name).write_bytes(content)
+        script = re.sub(r'(\b' + re.escape(name) + r'\|[^|\n]+\|)[0-9a-f]{64}',
+                        lambda match: match[1] + sha256(content).hexdigest(), script)
+    manifest = root / 'ascent.manifest'
+    engine = destinations['ascent_map_engine'][0]
+    if case == 'reload':
+        shared = root / 'bin/ascent_picker_overlay'
+        shared.parent.mkdir(parents=True)
+        shared.write_bytes(b'shared')
+        manifest.write_text(f'{sha256(b"shared").hexdigest()} bin/ascent_picker_overlay\n')
+    if case == 'foreign-file':
+        boot.parent.mkdir(parents=True)
+        boot.write_bytes(b'foreign hook')
+    if case == 'bad-upload':
+        (payload / 'S99zascent').write_bytes(b'corrupt')
+    if case == 'interrupted':
+        script = 'ln() { case "$2" in */S99zascent) return 9;; esac; command ln "$@"; };\n' + script
+    result = subprocess.run(['sh', '-c', script, 'fixture', str(payload)], capture_output=True,
+                            text=True, timeout=5)
+    assert not (root / '.mapster-unload-lock').exists()
+    if case in ('fresh', 'reload'):
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == 'MAPSTER_FILES_VERIFIED'
+        assert (state / 'mapster.unloaded').is_file()
+        for name, paths in destinations.items():
+            assert all(path.read_bytes() == name.encode() for path in paths)
+        if case == 'reload':
+            assert 'bin/ascent_picker_overlay' in manifest.read_text()
+        again = subprocess.run(['sh', '-c', script, 'fixture', str(payload)], capture_output=True,
+                               check=True, timeout=5)
+        assert again.stdout.strip() == b'MAPSTER_FILES_VERIFIED'
+    else:
+        assert result.returncode != 0
+        assert not engine.exists() and not manifest.exists()
+        assert not (state / 'mapster.unloaded').exists()
+        if case == 'foreign-file':
+            assert boot.read_bytes() == b'foreign hook'
+        if case == 'bad-upload':
+            assert not root.exists()
+        assert not list(tmp_path.rglob('*.stage.*'))

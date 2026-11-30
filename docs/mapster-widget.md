@@ -17,7 +17,7 @@ is delivered as a separate, hash-pinned qualification package.
   `mapster_storage`), VRX runtime (`caddx_vrx_runtime`), the map source catalogue
   (`host/map_sources/`) and the Windows map compositor (`host/device_tools/`).
 - **`receiver/`** -- on-device start hook (`S99zascent`) and boot script
-  (`ascent-start.sh`). `install-max.sh` is a SKELETON installer in this build.
+  (`ascent-start.sh`). `install-max.sh` stages and verifies the reviewed MAX files.
 - **`vrx/map_runtime/`** -- the receiver map-engine SOURCE subtree (built
   binaries excluded).
 
@@ -59,9 +59,8 @@ This deploys map **datasets** to a receiver whose Mapster engine, runtime bridge
 overlay are **already installed** (the bridge must be listening). Installing that
 software stays the **AC+ host's Widget Manager lifecycle**: it needs the private,
 hash-pinned engine payload (`tools/build_max_receiver_package.py` — binaries not in
-this repo), the guarded install/rollback (`receiver/install-max.sh` is a deliberate
-skeleton), and the GlassesUI relaunch. Manage the receiver software in Ascent
-Control. The Mapster receiver page manages the dataset and its display.
+this repo), the file transaction in `receiver/install-max.sh`, and separate
+runtime verification. AC+ integration of the transaction remains pending. The Mapster receiver page manages the dataset and its display.
 
 The standalone `GET /api/maps/software` reports whether the installed engine
 matches the qualified MAX payload. The standalone `POST /api/maps/software/unload`

@@ -20,8 +20,8 @@ the goggles screen.
 Host-local work — area pick, estimate, build, overlay and CoT ingest, compose — runs
 standalone. Receiver-facing operations (deploy, on-goggles render, stored-map select,
 VRX status/runtime) require a connected receiver: they are wired but **not
-hardware-qualified** in this build, and the MAX install recipe
-(`receiver/install-max.sh`) is still a skeleton. See
+hardware-qualified** in this build. The MAX file transaction is tested offline.
+AC+ still needs to dispatch it and verify activation. See
 [docs/qualification-and-host-integration.md](docs/qualification-and-host-integration.md).
 
 ## Layout
@@ -30,8 +30,7 @@ hardware-qualified** in this build, and the MAX install recipe
 - `host/` -- pure-stdlib map pipeline (tiles, compose, KMZ/GRG, CoT, MGRS, feed,
   RC-zoom, stored maps, VRX runtime), the map source catalogue and the Windows
   map compositor. `host/widget_server.py` is the standalone monitor.
-- `receiver/` -- MAX on-device start hook and boot script (`install-max.sh` is a
-  skeleton this build).
+- `receiver/` -- MAX file transaction and persistent startup scripts.
 - `vrx/map_runtime/` -- receiver map-engine SOURCE subtree (built binaries excluded).
 - `tools/` -- SDK preview, standalone bundle and MAX receiver package builders.
 - `tests/` -- host tests for the map pipeline, server routes and new modules.

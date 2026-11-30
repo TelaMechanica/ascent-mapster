@@ -1633,9 +1633,8 @@ def maps_delete(body: dict) -> dict:
 # Mapster engine, runtime bridge and overlay are ALREADY installed (the bridge must
 # be listening on its port). Installing that software is the AC+ host's Widget
 # Manager lifecycle: it needs the private, hash-pinned engine payload (not in this
-# repo), the guarded install/rollback (receiver/install-max.sh is a deliberate
-# skeleton) and the GlassesUI relaunch. That boundary is documented rather than
-# half-wired -- see docs/mapster-widget.md and receiver/install-max.sh.
+# repo), the receiver/install-max.sh file transaction, and separate runtime
+# activation. See docs/mapster-widget.md for the AC+ integration status.
 # --------------------------------------------------------------------------------------
 
 DEPLOY_STAGES = ("validating", "starting map server", "serving", "transferring",
