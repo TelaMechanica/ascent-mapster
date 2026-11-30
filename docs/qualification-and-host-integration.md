@@ -119,3 +119,11 @@ Build the matching staging ZIP with
 The staging ZIP contains the exact Classic engine and the two loaded control
 records. The builder prints archive and per-file hashes for AC's release payload
 verifier.
+
+To prepare a Classic Industrial revision 12 migration, run
+`python -m tools.build_classic_restore_payload NATIVE_GND485 classic-migration.zip --migration`.
+The staging ZIP contains the marker-aware supervisor and its matching manifest
+and checksum list. It changes no Picker binaries or map data. The legacy
+supervisor must be verified stopped before switching these records. A
+receiver with an old supervisor still running cannot honor the unload marker.
+This archive does not deploy or activate the supervisor.
