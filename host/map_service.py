@@ -49,6 +49,7 @@ import caddx_kmz
 import caddx_cot as cot
 import caddx_map_feed as mapfeed
 import caddx_mgrs
+import mapster_lifecycle
 import mapster_storage
 import stored_map_names
 import caddx_rc_actions as rcact
@@ -1959,6 +1960,21 @@ def map_show_overlay(_body: dict | None = None) -> dict:
             "message": "The overlay is on screen." if on else
                        ("The override flag was set but the overlay did not attach; "
                         "GlassesUI may not have restarted cleanly.")}
+
+
+def map_engine_unload(body: dict) -> dict:
+    if body != {}:
+        return {"ok": False, "error": "MAPSTER_REQUEST_INVALID", "effects": "NONE"}
+    with MAP_DEPLOY._lock:
+        if MAP_DEPLOY.running or MAP_FEEDER.running:
+            return {"ok": False, "error": "MAPSTER_OPERATION_BUSY", "effects": "NONE"}
+        session, why = _ssh_session()
+        if session is None:
+            return {"ok": False, "error": "RECEIVER_UNREACHABLE", "message": why, "effects": "NONE"}
+        try:
+            return mapster_lifecycle.unload(session)
+        except OSError:
+            return {"ok": False, "error": "MAPSTER_REMOVAL_UNCONFIRMED", "effects": "POSSIBLE_PARTIAL"}
 
 
 def map_vrx_status_read(_body: dict | None = None) -> dict:

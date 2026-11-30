@@ -80,6 +80,7 @@ POST_HANDLERS = {
     '/api/maps/select-stored': ms.map_select_stored,
     '/api/maps/deploy/resume': ms.map_deploy_resume,
     '/api/maps/clear': ms.map_clear,
+    '/api/maps/software/unload': ms.map_engine_unload,
     '/api/maps/show-overlay': ms.map_show_overlay,
     '/api/maps/vrx-status': ms.map_vrx_status_read,
     '/api/maps/clear-cot': ms.maps_clear_cot,
