@@ -31,6 +31,7 @@ import os
 import pathlib
 import platform
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -1918,7 +1919,7 @@ def map_clear(body: dict | None = None) -> dict:
 
 
 ASCENT_ROOT = os.environ.get("MAPSTER_ASCENT_ROOT", "/opt/ascent")
-START_SCRIPT = "bin/ascent-start.sh"
+START_SCRIPT = "ascent-start.sh"
 
 
 def map_show_overlay(_body: dict | None = None) -> dict:
@@ -1929,19 +1930,31 @@ def map_show_overlay(_body: dict | None = None) -> dict:
     if session is None:
         return {"ok": False, "error": "RECEIVER_UNREACHABLE", "message": why}
     try:
-        session.transport.run(
-            "mkdir -p %s/var && touch %s/var/show_map" % (ASCENT_ROOT, ASCENT_ROOT),
-            timeout=30)
+        root = shlex.quote(ASCENT_ROOT)
         overlay = session.transport.run(
-            "%s/%s >/dev/null 2>&1; sleep 6; "
-            "p=$(pidof GlassesUI | cut -d' ' -f1); "
-            "if [ -n \"$p\" ] && grep -q ascent_frame_overlay /proc/$p/maps "
-            "2>/dev/null; then echo OVERLAY_ON; else echo OVERLAY_OFF; fi"
-            % (ASCENT_ROOT, START_SCRIPT), timeout=180)
+            f"""set -e
+            root={root}
+            starter="$root/{START_SCRIPT}"
+            if [ ! -x "$starter" ]; then starter="$root/bin/{START_SCRIPT}"; fi
+            if [ ! -x "$starter" ]; then echo MAPSTER_STARTER_MISSING; exit 0; fi
+            mkdir -p "$root/var"
+            touch "$root/var/show_map"
+            "$starter" >/dev/null 2>&1
+            sleep 6
+            p=$(pidof GlassesUI | cut -d' ' -f1)
+            if [ -n "$p" ] && grep -q ascent_frame_overlay "/proc/$p/maps" 2>/dev/null; then
+                echo OVERLAY_ON
+            else echo OVERLAY_OFF
+            fi
+            """, timeout=180)
     except OSError as e:
         return {"ok": False, "error": "RECEIVER_UNREACHABLE",
                 "message": sanitize_error(str(e))}
-    on = "OVERLAY_ON" in (overlay.get("stdout") or "")
+    receipt = (overlay.get("stdout") or "").strip()
+    if receipt == "MAPSTER_STARTER_MISSING" and overlay.get("rc") == 0:
+        return {"ok": False, "error": "MAPSTER_STARTER_MISSING",
+                "message": "The receiver did not report an installed Mapster startup script."}
+    on = receipt == "OVERLAY_ON" and overlay.get("rc") == 0
     return {"ok": on, "vrx": maps_vrx_status(),
             "message": "The overlay is on screen." if on else
                        ("The override flag was set but the overlay did not attach; "

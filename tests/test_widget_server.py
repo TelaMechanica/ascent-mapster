@@ -169,3 +169,34 @@ def test_post_requires_same_origin(server):
 
 def test_unknown_route_is_404(server):
     assert _get(server, "/api/does-not-exist")[0] == 404
+
+
+@pytest.mark.parametrize("layout", ["root", "bin", "missing"])
+def test_show_overlay_uses_installed_starter_before_writing_flag(tmp_path, monkeypatch, layout):
+    import subprocess
+    from types import SimpleNamespace
+
+    service = widget_server.ms
+    monkeypatch.setattr(service, "ASCENT_ROOT", str(tmp_path))
+    monkeypatch.setattr(service, "maps_vrx_status", lambda: {})
+    if layout != "missing":
+        folder = tmp_path if layout == "root" else tmp_path / "bin"
+        folder.mkdir(exist_ok=True)
+        starter = folder / service.START_SCRIPT
+        starter.write_text(f'#!/bin/sh\nprintf started > "{tmp_path}/started"\n')
+        starter.chmod(0o755)
+
+    def run(command, timeout):
+        result = subprocess.run(["sh", "-c", "sleep() { :; }; pidof() { return 1; }; " + command],
+                                capture_output=True, text=True, timeout=5)
+        return {"rc": result.returncode, "stdout": result.stdout}
+
+    monkeypatch.setattr(service, "_ssh_session", lambda: (SimpleNamespace(transport=SimpleNamespace(run=run)), None))
+    result = service.map_show_overlay()
+    if layout == "missing":
+        assert result["error"] == "MAPSTER_STARTER_MISSING"
+        assert not (tmp_path / "var").exists()
+    else:
+        assert (tmp_path / "started").read_text() == "started"
+        assert (tmp_path / "var" / "show_map").is_file()
+        assert not result["ok"]  # No real display process in the fixture.
