@@ -90,8 +90,11 @@ def test_classic_supervisor_update_keeps_control_records_in_sync(monkeypatch):
     previous_digest = sha256(legacy).hexdigest()
     candidate_digest = sha256(candidate).hexdigest()
     picker_digest = sha256(b'picker fixture').hexdigest()
-    files = {'native-start.sh': previous_digest, 'ascent_picker_rt': picker_digest}
+    engine = 'ascent_map_engine'
+    engine_digest = package.COMPONENTS[engine]
+    files = {'native-start.sh': previous_digest, 'ascent_picker_rt': picker_digest, engine: engine_digest}
     checksums = f'{previous_digest}  native-start.sh\n{picker_digest}  ascent_picker_rt\n'
+    checksums += f'{engine_digest}  {engine}\n'
     original = {
         'native-start.sh': legacy,
         'manifest.json': json.dumps({'files': files, 'revision': 12}).encode(),
@@ -107,6 +110,19 @@ def test_classic_supervisor_update_keeps_control_records_in_sync(monkeypatch):
     assert manifest['files'] == dict(files, **{'native-start.sh': candidate_digest})
     assert manifest['lifecycle_candidate']['hardware_qualified'] is False
     assert updated['payload.sha256'].decode() == checksums.replace(previous_digest, candidate_digest)
+    loaded = {name: updated[name] for name in ('manifest.json', 'payload.sha256')}
+    unloaded = package.engine_control_plan(original, candidate, loaded, load=False)
+    assert json.loads(unloaded['manifest.json'])['files'] == {
+        'native-start.sh': candidate_digest, 'ascent_picker_rt': picker_digest,
+    }
+    assert unloaded['payload.sha256'] == loaded['payload.sha256'].split(engine_digest.encode())[0]
+    assert package.engine_control_plan(original, candidate, unloaded, load=True) == loaded
+    assert package.engine_control_plan(original, candidate, unloaded, load=False) == {}
+    with pytest.raises(ValueError, match='complete state'):
+        package.engine_control_plan(
+            original, candidate, {**loaded, 'payload.sha256': unloaded['payload.sha256']}, load=False,
+        )
+
     for name in original:
         with pytest.raises(ValueError, match=name):
             package.supervisor_update_plan({**original, name: b'tampered'}, candidate)

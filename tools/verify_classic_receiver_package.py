@@ -50,6 +50,28 @@ def supervisor_update_plan(observed: dict, supervisor: bytes) -> dict:
     }
 
 
+def engine_control_plan(reference: dict, supervisor: bytes, observed: dict, *, load: bool) -> dict:
+    """Compute exact control-file replacements for a Classic engine transition."""
+    candidate = supervisor_update_plan(reference, supervisor)
+    loaded = {name: candidate[name] for name in ('manifest.json', 'payload.sha256')}
+    engine = 'ascent_map_engine'
+    digest = COMPONENTS[engine]
+    manifest = json.loads(loaded['manifest.json'])
+    if manifest['files'].pop(engine, None) != digest:
+        raise ValueError('Classic engine manifest entry differs')
+    entry = f'{digest}  {engine}\n'.encode('ascii')
+    if loaded['payload.sha256'].splitlines(keepends=True).count(entry) != 1:
+        raise ValueError('Classic engine checksum entry differs')
+    unloaded = {
+        'manifest.json': (json.dumps(manifest, indent=2, sort_keys=True) + '\n').encode(),
+        'payload.sha256': loaded['payload.sha256'].replace(entry, b''),
+    }
+    if observed not in (loaded, unloaded):
+        raise ValueError('Classic engine control files do not describe a complete state')
+    desired = loaded if load else unloaded
+    return {name: data for name, data in desired.items() if data != observed[name]}
+
+
 def receiver_install_plan(path: Path, identity: dict, observed: dict) -> dict:
     """Return ordered component writes from an inventory bound by the caller."""
     payload = verify(path)
