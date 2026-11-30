@@ -188,3 +188,10 @@ hashes. It preserves the stock launcher before replacing it with a
 syntax-checked copy, and rejects an unknown launcher or invalid backup.
 The receipt requests a reboot for verification. It neither reboots the
 receiver nor verifies physical display output.
+
+For passive Classic RC observation, generate the Ground launcher with
+`python -m tools.build_classic_observer_launcher STOCK_GROUND_LAUNCHER fpv_gnd_run.observer.sh`.
+The builder requires the exact Industrial stock launcher and reproduces the
+reviewed observer launcher byte-for-byte, including its stock fallback. The
+launcher uses the vendor shell's function syntax. This host step does not
+replace or restart the Ground process.
