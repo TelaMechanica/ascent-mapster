@@ -175,3 +175,9 @@ activation requires the verified Mapster engine and bridge to be running.
 It does not require Picker components. Activation starts the current
 runtime but leaves persistent boot and display integration to a separate
 receiver step.
+
+Use the reviewed worker builder's `--action unload_stock` and
+`--action reload_stock` options for the Mapster-only runtime. The stock
+commands verify stock-specific control hashes and preserve the shared bridge.
+Reload requires the exact engine, manifest and checksum list from the stock
+ZIP staged in the receiver's reload directory.
