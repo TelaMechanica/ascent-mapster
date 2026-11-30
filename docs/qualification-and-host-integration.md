@@ -144,3 +144,8 @@ payload, then invokes the verified supervisor. It requires the supervisor
 lease and the expected Mapster, Picker, overlay and bridge processes before
 returning success. A failed startup attempts to stop the runtime it enabled.
 Visible output still requires a receiver display check.
+
+Build the independently approved activation worker with
+`python -m tools.build_classic_status_program classic-activate.zip --action activate`.
+Run it only after the migration receipt confirms that the replacement records
+match the installed payload.

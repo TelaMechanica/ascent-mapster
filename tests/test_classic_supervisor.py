@@ -561,3 +561,25 @@ def test_classic_activation_verifies_all_owned_widget_processes(tmp_path, monkey
     (proc / '43/exe').unlink()
     assert subprocess.run(command, capture_output=True).returncode != 0
     assert (root / '.enabled').is_file()
+
+
+def test_classic_activation_worker_through_ac_reviewed_runner(tmp_path):
+    from dataclasses import replace
+
+    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    from ascent_core.service_access import AccessDenied
+    from host.mapster_classic_activate import activation_command
+    from tools.build_classic_status_program import build
+
+    path = tmp_path / 'classic-activate.zip'
+    program = ReceiverProgram(**build(path, 'activate'))
+
+    def execute(command, timeout):
+        assert command == activation_command()
+        assert timeout == 45
+        return {'rc': 0, 'stdout': 'MAPSTER_CLASSIC_ACTIVATED\n'}
+
+    receipt = run_receiver_program(path.read_bytes(), program, execute)
+    assert receipt == {'ok': True, 'effects': 'ACTIVATED'}
+    with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
+        run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
