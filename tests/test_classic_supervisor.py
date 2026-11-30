@@ -493,3 +493,24 @@ def test_classic_supervisor_migration_rejects_active_runtime_and_rolls_back(tmp_
     assert picker.read_bytes() == b'picker'
     assert not (root / '.enabled').exists()
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_MIGRATED'
+
+
+def test_classic_migration_worker_through_ac_reviewed_runner(tmp_path):
+    from dataclasses import replace
+
+    from ascent_core.reviewed_receiver_program import ReceiverProgram, run_receiver_program
+    from ascent_core.service_access import AccessDenied
+    from host.mapster_classic_migrate import migrate_command
+    from tools.build_classic_status_program import build
+
+    path = tmp_path / 'classic-migrate.zip'
+    program = ReceiverProgram(**build(path, 'migrate'))
+
+    def execute(command, timeout):
+        assert command == migrate_command()
+        assert timeout == 35
+        return {'rc': 0, 'stdout': 'MAPSTER_CLASSIC_MIGRATED\n'}
+
+    assert run_receiver_program(path.read_bytes(), program, execute) == {'ok': True, 'effects': 'MIGRATED'}
+    with pytest.raises(AccessDenied, match='COMMAND_UNAPPROVED'):
+        run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)

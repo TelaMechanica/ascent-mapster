@@ -92,3 +92,10 @@ sync
 committed=yes
 echo MAPSTER_CLASSIC_MIGRATED
 """
+
+
+def migrate(session):
+    reply = session.transport.run(migrate_command(), timeout=35)
+    if reply.get('rc') == 0 and (reply.get('stdout') or '').strip() == 'MAPSTER_CLASSIC_MIGRATED':
+        return {'ok': True, 'effects': 'MIGRATED'}
+    return {'ok': False, 'error': 'MAPSTER_CLASSIC_MIGRATION_UNCONFIRMED', 'effects': 'POSSIBLE_PARTIAL'}

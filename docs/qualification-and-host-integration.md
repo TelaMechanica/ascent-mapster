@@ -133,3 +133,8 @@ active lease. It verifies the legacy and staged records, backs up all three
 control files, and verifies the replacement against the shared payload before
 returning success. A failed replacement restores the original files. The
 command leaves activation to the receiver adapter.
+
+Build the reviewed migration worker with
+`python -m tools.build_classic_status_program classic-migrate.zip --action migrate`.
+Use `classic-migration.zip` for the separate staged control files. The
+migration command has its own approval and leaves the runtime stopped.
