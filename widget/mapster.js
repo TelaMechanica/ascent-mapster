@@ -926,7 +926,7 @@ function rcZoomPanel(){
     const bands=(b.bands&&b.bands.length?b.bands:[{min:172,max:600,zoom:12},{min:601,max:1300,zoom:15},{min:1301,max:1811,zoom:18}]);
     body+=`<table><thead><tr><th>POSITION</th><th>CHANNEL RANGE (CRSF TICKS)</th><th>ZOOM</th></tr></thead><tbody>`
       +bands.map((x,i)=>`<tr><td>${['LOW','MIDDLE','HIGH'][i]||i+1}</td><td><code>${x.min}–${x.max}</code></td>`
-        +`<td><input class="text-input" data-rcband="${i}" value="${esc(x.zoom)}"></td></tr>`).join('')
+        +`<td><input class="text-input" data-rcband="${i}" data-min="${esc(x.min)}" data-max="${esc(x.max)}" value="${esc(x.zoom)}"></td></tr>`).join('')
       +`</tbody></table>`;
   }
   if(aircraft) body+=`<label class="switch-row"><span>Enable RC zoom</span><input type="checkbox" role="switch" id="rcEnabled"${enabled?' checked':''}><i></i></label>`;
@@ -953,12 +953,16 @@ function bindRcZoom(){
   const collect=()=>{
     const mode=(($('#rcMode')||{}).value)||state.rcZoomMode||'switch';
     const source=$('#rcSrc').value;
+    const saved=state.rcZoomDraft||z.binding||{};
     const base={channel:Number($('#rcCh').value),source,
       enabled:['aircraft_crsf','aircraft_mavlink'].includes(source)?($('#rcEnabled')?.checked??false):true,
-      system_id:1,component_id:1,port:0};
+      system_id:saved.system_id??1,component_id:saved.component_id??1,port:saved.port??0,
+      hysteresis:saved.hysteresis,min_interval_s:saved.min_interval_s};
     if(mode==='range') return {...base,zoom_min:Number($('#rcZmin')?.value??12),zoom_max:Number($('#rcZmax')?.value??18)};
-    const edges=[[172,600],[601,1300],[1301,1811]];
-    return {...base,bands:$$('[data-rcband]').map((el,i)=>({min:edges[i][0],max:edges[i][1],zoom:Number(el.value)}))};
+    const bands=$$('[data-rcband]').map(el=>({
+      min:Number(el.dataset.min),max:Number(el.dataset.max),zoom:Number(el.value),
+    }));
+    return {...base,bands};
   };
   for(const id of ['rcEnabled','rcCh','rcSrc','rcMode','rcZmin','rcZmax'])
     $('#'+id)?.addEventListener('change',()=>{state.rcZoomDraft=collect();state.rcZoomDirty=true;state.rcZoomMode=$('#rcMode').value;render();});
