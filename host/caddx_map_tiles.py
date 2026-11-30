@@ -68,6 +68,14 @@ ZOOM_MIN, ZOOM_MAX = 0, 22
 USER_AGENT = "AscentControl/0.9 (map tile packager; contact via device operator)"
 
 
+def _package_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open('rb') as package:
+        for block in iter(lambda: package.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 class MapTileError(RuntimeError):
     def __init__(self, code: str, message: str, evidence=None):
         super().__init__(message)
@@ -755,7 +763,7 @@ def build_package(source: MapSource, rect: Rectangle, zmin: int, zmax: int,
                            {'missing': missing, 'rejected': rejected,
                             'reasons': reasons})
 
-    digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    digest = _package_sha256(out_path)
     rejection = {'rejected': rejected, 'reasons': reasons,
                  'examples': rejected_examples}
     # Zoom range is DERIVED from what was stored, never from the request: the
@@ -916,7 +924,7 @@ def verify_package(path, *, sample_limit: int = 0) -> dict:
         'ok': not problems,
         'path': str(path),
         'file_bytes': size,
-        'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'sha256': _package_sha256(path),
         'schema_ok': schema_ok,
         'tables': sorted(tables),
         'tiles': total,

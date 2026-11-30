@@ -108,7 +108,7 @@ function render(){
 
 /* ---- maps state ---------------------------------------------------------- */
 function mapsState(){
-  state.maps = state.maps || {doc:null,est:null,error:null,busy:false,view:'packages',
+  state.maps = state.maps || {doc:null,est:null,error:null,busy:false,view:location.search==='?view=receiver'?'receiver':'packages',
     form:{source:'USGS - Usgsimageryonly',lat:'',lon:'',mgrs:'',width:5,height:'',
           zmin:12,zmax:16,budget:256,name:''}};
   return state.maps;
