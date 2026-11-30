@@ -27,6 +27,11 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded, mapste
                          .replace('/usrdata/ascent/widget_state/mapster.unloaded', str(marker))
                          .replace('sleep 3', 'sleep 0.05').replace('sleep 1', 'sleep 0.15'))
     (root / '.enabled').touch()
+    saved_visibility = 'hide\n' if starts_unloaded else 'show\n'
+    (root / 'layout').mkdir()
+    (root / 'layout/ascent_overlay_visible').write_text(saved_visibility)
+    visibility = volatile / 'ascent_overlay_visible'
+    visibility.write_text('show\n' if starts_unloaded else 'hide\n')
     names = ('ascent_picker_rt', 'ascent_picker_overlay', 'ascent_map_engine', 'ascent_runtime_bridge')
     for name in names if not mapster_only else names[2:]:
         file = root / name
@@ -56,6 +61,7 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded, mapste
     supervisor = subprocess.Popen(['sh', str(candidate), 'supervise'])
     try:
         wait_for(lambda: all(pid(name) for name in shared))
+        assert visibility.read_text() == saved_visibility
         original_shared = {name: pid(name) for name in shared}
         original_map = None
         if not starts_unloaded:
