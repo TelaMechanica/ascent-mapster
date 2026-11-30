@@ -195,3 +195,10 @@ The builder requires the exact Industrial stock launcher and reproduces the
 reviewed observer launcher byte-for-byte, including its stock fallback. The
 launcher uses the vendor shell's function syntax. This host step does not
 replace or restart the Ground process.
+
+The Classic observer attachment worker verifies the Ground executable,
+UART wrapper and tap before deriving the reviewed startup edit on the
+receiver. It preserves the exact stock launcher and checks the edited
+launcher with the receiver shell before replacement. An unknown Ground
+binary or launcher is rejected. The edit takes effect on the next Ground
+launch and does not restart the current process.

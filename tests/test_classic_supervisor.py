@@ -640,6 +640,7 @@ def test_classic_stock_stage_is_create_only(tmp_path, monkeypatch):
     ('install', 'MAPSTER_CLASSIC_STOCK_STAGED', 'STAGED'),
     ('activate_stock', 'MAPSTER_CLASSIC_ACTIVATED', 'ACTIVATED'),
     ('attach_boot', 'MAPSTER_CLASSIC_BOOT_ATTACHED', 'BOOT_ATTACHED'),
+    ('attach_observer', 'MAPSTER_CLASSIC_OBSERVER_ATTACHED', 'OBSERVER_ATTACHED'),
     ('unload_stock', 'MAPSTER_CLASSIC_REMOVED', 'REMOVED'),
     ('reload_stock', 'MAPSTER_CLASSIC_RESTORED', 'RESTORED'),
 ])
@@ -656,7 +657,7 @@ def test_classic_stock_workers_through_reviewed_runner(tmp_path, action, marker,
 
     receipt = run_receiver_program(path.read_bytes(), program, execute)
     expected = {'ok': True, 'effects': effect}
-    if action == 'attach_boot':
+    if action in ('attach_boot', 'attach_observer'):
         expected['reboot_required'] = True
     assert receipt == expected
 
