@@ -1,0 +1,59 @@
+"""Classic Mapster suppression must leave the shared supervisor running."""
+
+from pathlib import Path
+import subprocess
+import time
+
+
+def test_classic_supervisor_stops_only_mapster(tmp_path):
+    project = Path(__file__).resolve().parents[1]
+    source = (project / 'receiver' / 'classic-supervisor.sh').read_text()
+    root = tmp_path / 'native'
+    root.mkdir()
+    volatile = tmp_path / 'volatile'
+    volatile.mkdir()
+    (volatile / 'ascent-native-supervisor').mkdir()
+    marker = tmp_path / 'mapster.unloaded'
+    candidate = root / 'native-start.sh'
+    candidate.write_text(source.replace('/tmp/', str(volatile) + '/')
+                         .replace('/usrdata/ascent/native-widgets-v1', str(root))
+                         .replace('/usrdata/ascent/widget_state/mapster.unloaded', str(marker))
+                         .replace('sleep 3', 'sleep 0.05').replace('sleep 1', 'sleep 0.15'))
+    (root / '.enabled').touch()
+    names = ('ascent_picker_rt', 'ascent_picker_overlay', 'ascent_map_engine', 'ascent_runtime_bridge')
+    for name in names:
+        file = root / name
+        file.write_text(f'#!/bin/sh\necho "$$" > "{root / (name + ".pid")}"\n'
+                        'trap "exit 0" TERM\nwhile :; do sleep 0.03; done\n')
+        file.chmod(0o755)
+
+    def pid(name):
+        try:
+            return int((root / (name + '.pid')).read_text())
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def wait_for(predicate):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if predicate():
+                return
+            time.sleep(0.02)
+        raise AssertionError('Supervisor did not settle')
+
+    supervisor = subprocess.Popen(['sh', str(candidate), 'supervise'])
+    try:
+        wait_for(lambda: all(pid(name) for name in names))
+        original = {name: pid(name) for name in names}
+        marker.touch()
+        wait_for(lambda: not Path(f'/proc/{original["ascent_map_engine"]}').exists())
+        time.sleep(0.18)
+        assert supervisor.poll() is None
+        assert all(pid(name) == original[name] for name in names)
+        assert all(Path(f'/proc/{original[name]}').exists() for name in names if name != 'ascent_map_engine')
+        marker.unlink()
+        wait_for(lambda: pid('ascent_map_engine') not in (None, original['ascent_map_engine']))
+        assert all(pid(name) == original[name] for name in names if name != 'ascent_map_engine')
+    finally:
+        supervisor.terminate()
+        supervisor.wait(timeout=5)

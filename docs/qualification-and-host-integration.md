@@ -48,3 +48,9 @@ the legacy shared hashes for comparison during integration.
 
 This archive is for offline integration. Classic Load, Update, Unload, and
 Status still require independent ownership checks and receiver adapters.
+
+The Classic supervisor candidate in `receiver/classic-supervisor.sh` retains
+the shared launcher behavior and honors the per-widget Mapster unload marker.
+A host fixture verifies that it stops the map engine without restarting
+Picker or the bridge, and restarts the engine when the marker clears.
+The archive builder does not deploy this candidate.
