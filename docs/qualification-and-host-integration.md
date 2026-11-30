@@ -156,3 +156,10 @@ It starts the map engine and shared bridge, and the unload marker suppresses
 only the engine. Host tests exercise startup, unload and reload with no
 Picker executables present. Stock boot integration, overlay attachment and
 receiver qualification remain separate work.
+
+Build the stock Classic runtime ZIP with
+`python -m tools.build_classic_stock_payload NATIVE_GND485 classic-mapster-stock.zip`.
+It contains Mapster, the independent supervisor and the shared integration
+dependencies. Its manifest and startup checksum list cover the same runtime
+files. It contains no Picker executables. The builder emits the pins for AC's
+release payload verifier. The ZIP does not change receiver startup files.
