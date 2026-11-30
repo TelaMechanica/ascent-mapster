@@ -8,9 +8,13 @@ import pytest
 
 
 @pytest.mark.parametrize('starts_unloaded', [False, True])
-def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
+@pytest.mark.parametrize('mapster_only', [False, True])
+def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded, mapster_only):
+    from tools.build_classic_mapster_only_supervisor import build
+
     project = Path(__file__).resolve().parents[1]
-    source = (project / 'receiver' / 'classic-supervisor.sh').read_text()
+    source = (build().decode() if mapster_only
+              else (project / 'receiver' / 'classic-supervisor.sh').read_text())
     root = tmp_path / 'native'
     root.mkdir()
     volatile = tmp_path / 'volatile'
@@ -24,7 +28,7 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
                          .replace('sleep 3', 'sleep 0.05').replace('sleep 1', 'sleep 0.15'))
     (root / '.enabled').touch()
     names = ('ascent_picker_rt', 'ascent_picker_overlay', 'ascent_map_engine', 'ascent_runtime_bridge')
-    for name in names:
+    for name in names if not mapster_only else names[2:]:
         file = root / name
         file.write_text(f'#!/bin/sh\necho "$$" > "{root / (name + ".pid")}"\n'
                         'trap "exit 0" TERM\nwhile :; do sleep 0.03; done\n')
@@ -45,7 +49,8 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
         raise AssertionError('Supervisor did not settle')
 
     map_name = 'ascent_map_engine'
-    shared = [name for name in names if name != map_name]
+    picker_names = ('ascent_picker_rt', 'ascent_picker_overlay')
+    shared = [name for name in names if name != map_name and (not mapster_only or name not in picker_names)]
     if starts_unloaded:
         marker.touch()
     supervisor = subprocess.Popen(['sh', str(candidate), 'supervise'])
@@ -72,6 +77,8 @@ def test_classic_supervisor_stops_only_mapster(tmp_path, starts_unloaded):
         marker.unlink()
         wait_for(lambda: pid(map_name) not in (None, original_map))
         assert {name: pid(name) for name in shared} == original_shared
+        if mapster_only:
+            assert all(pid(name) is None for name in picker_names)
     finally:
         supervisor.terminate()
         supervisor.wait(timeout=5)

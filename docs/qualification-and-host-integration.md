@@ -149,3 +149,10 @@ Build the independently approved activation worker with
 `python -m tools.build_classic_status_program classic-activate.zip --action activate`.
 Run it only after the migration receipt confirms that the replacement records
 match the installed payload.
+
+For stock Classic integration, generate a Mapster-only supervisor with
+`python -m tools.build_classic_mapster_only_supervisor native-start.sh`.
+It starts the map engine and shared bridge, and the unload marker suppresses
+only the engine. Host tests exercise startup, unload and reload with no
+Picker executables present. Stock boot integration, overlay attachment and
+receiver qualification remain separate work.
