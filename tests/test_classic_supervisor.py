@@ -136,3 +136,32 @@ def test_classic_unload_plan_preserves_shared_bridge(monkeypatch):
             package.receiver_unload_plan(Path('fixture.zip'), identity, {**inventory, name: 'foreign'})
     with pytest.raises(ValueError, match='profile differs'):
         package.receiver_unload_plan(Path('fixture.zip'), {**identity, 'serial_number': ''}, inventory)
+
+
+def test_classic_status_requires_files_marker_and_process_to_agree(monkeypatch):
+    import json
+
+    tools = Path(__file__).resolve().parents[1] / 'tools'
+    monkeypatch.syspath_prepend(str(tools))
+    import verify_classic_receiver_package as package
+
+    manifest = json.dumps({'receiver_profile': {'device_name': 'Ascent_VRX'}}).encode()
+    monkeypatch.setattr(package, 'verify', lambda _: {'receiver-components.json': manifest})
+    identity = {'device_name': 'Ascent_VRX', 'serial_number': 'fixture-classic'}
+    installed = {**package.SHARED_REQUIREMENTS, **package.COMPONENTS}
+    removed = {**installed, 'ascent_map_engine': None}
+
+    def status(inventory, marker, running):
+        return package.receiver_lifecycle_status(
+            Path('fixture.zip'), identity, inventory, unload_marker=marker, engine_running=running,
+        )
+
+    assert status(installed, False, True) == 'loaded'
+    assert status(removed, True, False) == 'unloaded'
+    assert status(removed, False, False) == 'absent'
+    assert status(installed, True, False) == 'unverified'
+    assert status(removed, True, True) == 'unverified'
+    assert status(installed, False, False) == 'unverified'
+    assert status({**installed, 'ascent_runtime_bridge': None}, False, True) == 'unverified'
+    with pytest.raises(ValueError, match='observation is incomplete'):
+        status(removed, True, None)

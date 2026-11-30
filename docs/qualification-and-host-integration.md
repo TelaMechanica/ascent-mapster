@@ -74,3 +74,10 @@ The offline unload planner uses the same verified inventory and emits a removal
 candidate only for the Classic Mapster engine. The shared bridge stays in
 place for Picker. The receiver adapter must set the supervisor's unload marker
 and verify the engine has stopped before removing its executable.
+
+The offline status classifier requires an inventory, a marker observation and
+an engine process observation for the same receiver. It reports Loaded when
+the reviewed engine and bridge files are present, the engine is running and
+the marker is absent. It reports Unloaded after marker creation, engine
+shutdown and executable removal. Partial states remain unverified. The
+caller supplies the fresh observations and verifies process ownership.

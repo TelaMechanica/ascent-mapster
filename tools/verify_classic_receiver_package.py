@@ -65,6 +65,25 @@ def receiver_unload_plan(path: Path, identity: dict, observed: dict) -> tuple[st
     return (engine,) if observed[engine] is not None else ()
 
 
+def receiver_lifecycle_status(
+    path: Path, identity: dict, observed: dict, *, unload_marker: bool, engine_running: bool,
+) -> str:
+    """Classify a verified Classic snapshot without inferring process state from files."""
+    payload = verify(path)
+    _validate_receiver_inventory(payload, identity, observed)
+    if type(unload_marker) is not bool or type(engine_running) is not bool:
+        raise ValueError('Classic lifecycle observation is incomplete')
+    engine_present = observed['ascent_map_engine'] is not None
+    if unload_marker and not engine_present and not engine_running:
+        return 'unloaded'
+    if (not unload_marker and engine_present and engine_running
+            and observed['ascent_runtime_bridge'] is not None):
+        return 'loaded'
+    if not unload_marker and not engine_present and not engine_running:
+        return 'absent'
+    return 'unverified'
+
+
 def _validate_receiver_inventory(payload: dict, identity: dict, observed: dict) -> None:
     profile = json.loads(payload['receiver-components.json'])['receiver_profile']
     serial = identity.get('serial_number')
