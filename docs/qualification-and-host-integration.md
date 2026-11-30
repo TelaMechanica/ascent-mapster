@@ -30,7 +30,10 @@ Dataset deployment requires a loaded receiver runtime. The private Mapster bench
 draft includes the standalone desktop ZIP and separate MAX receiver ZIP. Its
 `ascent-mapster-sdk-bench-3b311ef.zip` asset collects the desktop and receiver
 packages for Windows AC+ publish 4029, built from `3b311ef`, along with the three
-SDK lifecycle descriptors and a checksum inventory. Import the desktop ZIP for
+SDK lifecycle descriptors and a checksum inventory.
+Use `python tools/verify_bench_kit.py KIT.zip --sha256 RELEASE_SHA256` to check
+the outer release digest and every inventoried file before staging.
+Import the desktop ZIP for
 local tile building. Use the selected receiver's Load action in Widget Manager
 for receiver features. A desktop import alone does not load a receiver.
 
