@@ -158,3 +158,5 @@ label { color:var(--muted); font:700 10px var(--mono); letter-spacing:.03em; dis
 .map-file-actions { gap: 12px; margin: 12px 0; }
 .deploy-step-marker { width: 2em; }
 .deploy-step-command { margin: 0; }
+
+:root[data-embedded="true"] [data-standalone-preference] { display: none; }

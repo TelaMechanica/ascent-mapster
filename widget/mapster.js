@@ -1023,20 +1023,9 @@ function renderMaps(){
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
   out+=`<div class="toolbar"><div class="segmented segmented-3">`
     +modeBtn('packages','MAP BUILDER')
-    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT'):'')
+    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP'):'')
     +`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
-  if(m.view==='layout'){
-    const parentOrigin=document.referrer.match(/^http:\/\/127[.]0[.]0[.]1:[0-9]{1,5}(?=\/|$)/)?.[0];
-    out+=notice('Set Mapster position and size under Widgets → Widget Layout.');
-    if(parent!==window&&parentOrigin){
-      out+='<button class="action" id="openMapGeometry">OPEN WIDGET LAYOUT</button>';
-    }
-    $('#content').innerHTML=out;
-    bindMapsView();
-    $('#openMapGeometry')?.addEventListener('click',()=>parent.postMessage('ascent:mapster:open-layout',parentOrigin));
-    return;
-  }
   out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
   out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
@@ -1204,3 +1193,28 @@ function boot(){
 
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot);
 else boot();
+
+// An embedded view follows the desktop shell's presentation preferences.
+{
+  const origin = document.referrer.match(/^http:\/\/127[.]0[.]0[.]1:[0-9]{1,5}(?=\/|$)/)?.[0];
+  if (window.parent !== window && origin) {
+    document.documentElement.dataset.embedded = 'true';
+    window.addEventListener('message', event => {
+      if (event.source !== window.parent || event.origin !== origin) return;
+      const context = event.data;
+      if (context?.type !== 'ascent:widget:presentation' ||
+          !['day', 'night'].includes(context.theme) || typeof context.advanced !== 'boolean') return;
+      const theme = document.querySelector('#view-theme');
+      const value = context.theme === 'day' ? 'light' : 'dark';
+      if (theme && theme.value !== value) {
+        theme.value = value;
+        theme.dispatchEvent(new Event('change'));
+      }
+      const advanced = document.querySelector('#advanced');
+      if (advanced && advanced.checked !== context.advanced) {
+        advanced.checked = context.advanced;
+        advanced.dispatchEvent(new Event('change'));
+      }
+    });
+  }
+}
