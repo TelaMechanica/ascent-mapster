@@ -615,6 +615,7 @@ function mapsLibraryPanel(){
   if(d.legacy_maps_available){
     body+=`<div class="toolbar"><button class="secondary" id="mapImportLegacy"${m.legacyImportBusy?' disabled':''}>
       ${m.legacyImportBusy?'IMPORTING…':'IMPORT INDUSTRIAL MAPS'}</button></div>`;
+    body+=notice('Copies local tile packages into this library. Files with the same name are skipped.');
     if(m.legacyImportResult){
       const {copied,skipped,failed,metadata_failed}=m.legacyImportResult;
       body+=notice(`Imported ${copied} maps. Skipped ${skipped} existing or unsupported files. ${failed} maps and ${metadata_failed} metadata files could not be copied.`,failed||metadata_failed?'warn':'');
@@ -708,7 +709,7 @@ function mapsDeployPanel(){
   if(dp.showOverlayResult) body+=notice(dp.showOverlayResult,'');
   if(dp.cotResult) body+=notice(dp.cotResult,dp.cotResultCls||'');
   body+=kv('Mapster on VRX', v?.widget_active?val('ON SCREEN','good')
-      :(!v?.connected?val('NOT CONNECTED','muted')
+      :(!v?.connected?val(rt?.connected?'NOT READ':'NOT CONNECTED','muted')
         :v?.map_file_missing?val('MAP FILE MISSING — PRESS LOAD MAP DATASET TO SEND IT AGAIN','bad')
         :v?.overlay_attached===true?val('OVERLAY ATTACHED','good')
         :v?.overlay?.live===false?val('OVERLAY STATUS UNAVAILABLE','warnc')
