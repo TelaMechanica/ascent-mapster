@@ -114,7 +114,15 @@ function mapsState(){
   return state.maps;
 }
 function receiverAction(name){
-  const actions=mapsState().doc?.embedded_receiver_actions;
+  const document = mapsState().doc;
+  const contract = document?.runtime_capabilities;
+  if (contract) {
+    const session = contract.receiver_session;
+    return contract.schema === 'ascent.widget.runtime-capabilities.v1' &&
+      !!session?.receiver_id && !!session.boot_id &&
+      contract.operations?.['mapster.' + name]?.available === true;
+  }
+  const actions = document?.embedded_receiver_actions;
   return !Array.isArray(actions)||actions.includes(name);
 }
 function mapsBuildState(){ const m=mapsState(); return m.buildObservation||m.doc?.build; }
