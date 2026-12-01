@@ -272,3 +272,30 @@ def test_browse_fallback_off_windows():
     assert out["ok"] is False and out["error"] == "BROWSE_UNAVAILABLE"
     out2 = ms.maps_import_overlay_browse()
     assert out2["error"] == "BROWSE_UNAVAILABLE"
+
+
+def test_import_industrial_maps_preserves_originals_and_existing_names(tmp_path, monkeypatch):
+    legacy = tmp_path / 'maps'
+    destination = tmp_path / 'widget-maps'
+    legacy.mkdir()
+    destination.mkdir()
+    monkeypatch.setenv('ASCENT_MAPSTER_LEGACY_ROOT', str(legacy))
+    monkeypatch.setattr(ms, 'maps_dir', lambda: destination)
+    imported = legacy / 'copy.sqlite'
+    _build_package(imported)
+    (legacy / 'copy.manifest.json').write_text('{"source":{"name":"Industrial"}}')
+    _build_package(legacy / 'keep.sqlite')
+    (destination / 'keep.sqlite').write_bytes(b'existing')
+    (legacy / 'bad.sqlite').write_bytes(b'not SQLite')
+    original = imported.read_bytes()
+    assert ms.maps_import_legacy({}) == {
+        'ok': True, 'copied': 1, 'skipped': 1, 'failed': 1, 'metadata_failed': 0}
+    assert imported.read_bytes() == original
+    assert (destination / 'copy.sqlite').read_bytes() == original
+    assert (destination / 'copy.manifest.json').read_bytes() == (legacy / 'copy.manifest.json').read_bytes()
+    assert (destination / 'keep.sqlite').read_bytes() == b'existing'
+    assert not (destination / 'bad.sqlite').exists()
+    assert not list(destination.glob('.legacy-map-*'))
+    assert ms.maps_import_legacy({})['copied'] == 0
+    with pytest.raises(tiles.MapTileError):
+        ms.maps_import_legacy({'path': str(destination)})

@@ -113,6 +113,10 @@ function mapsState(){
           zmin:12,zmax:16,budget:256,name:''}};
   return state.maps;
 }
+function receiverAction(name){
+  const actions=mapsState().doc?.embedded_receiver_actions;
+  return !Array.isArray(actions)||actions.includes(name);
+}
 function mapsBuildState(){ const m=mapsState(); return m.buildObservation||m.doc?.build; }
 function cotState(){ state.cot=state.cot||{doc:null,ifaces:null,error:null,iface:'',markers:null}; return state.cot; }
 function deployState(){
@@ -424,10 +428,10 @@ function mapsPickerPanel(){
     +`<input id="mapGoText" class="text-input" placeholder="MGRS or lat, lon" value="${esc(m.goText||'')}">`
     +`<button class="secondary" id="mapGoTo">GO</button>`
     +`<button class="secondary" id="mapUseCentre">USE MAP CENTRE</button>`
-    +(hostOnly?'':`<button class="secondary" id="mapUseAircraft"${air?.available?'':' disabled'}>AIRCRAFT</button>`
+    +(hostOnly||!receiverAction('aircraft')?'':`<button class="secondary" id="mapUseAircraft"${air?.available?'':' disabled'}>AIRCRAFT</button>`
     +`<button class="secondary" id="mapFeedToggle">${m.doc?.engine_feed?.running?'STOP FEEDING GOGGLES':'FEED GOGGLES MAP'}</button>`)
     +`<span class="muted" id="mapPickState"></span></div>`;
-  if(!hostOnly){
+  if(!hostOnly&&receiverAction('aircraft')){
     body+=`<div class="kv"><span>Aircraft</span><span>${aircraftReadout(air)}</span></div>`;
     if(air?.advice && air.advice.quality!=='good' && air.advice.message)
       body+= air.advice.quality==='none' ? notice(air.advice.message,'warn') : notice(air.advice.message);
@@ -608,6 +612,15 @@ function mapsLibraryPanel(){
   body+=notice('Import a map built elsewhere, or a native ATAK/OSMdroid cached map (.sqlite). The file is validated and copied into the library; the original is left untouched.');
   if(m.importError) body+=notice(humanError(m.importError.message||m.importError),'error');
   if(m.importResult) body+=notice(`Imported “${esc(m.importResult.source?.name||m.importResult.path||'map')}” — ${m.importResult.tiles_stored} tiles, z${m.importResult.zoom_min}–z${m.importResult.zoom_max}.`,'');
+  if(d.legacy_maps_available){
+    body+=`<div class="toolbar"><button class="secondary" id="mapImportLegacy"${m.legacyImportBusy?' disabled':''}>
+      ${m.legacyImportBusy?'IMPORTING…':'IMPORT INDUSTRIAL MAPS'}</button></div>`;
+    if(m.legacyImportResult){
+      const {copied,skipped,failed,metadata_failed}=m.legacyImportResult;
+      body+=notice(`Imported ${copied} maps. Skipped ${skipped} existing or unsupported files. ${failed} maps and ${metadata_failed} metadata files could not be copied.`,failed||metadata_failed?'warn':'');
+    }
+    if(m.legacyImportError)body+=notice(humanError(m.legacyImportError),'error');
+  }
   body+=`<h3>ADD A GRG TO AN EXISTING MAP</h3>`;
   body+=notice('Bake the GRG into a basemap copy. Originals stay unchanged; no redownload. Rebuild to remove the GRG.');
   body+=`<div class="toolbar map-file-actions">`
@@ -683,13 +696,13 @@ function mapsDeployPanel(){
   body+=notice('Deploy a built dataset to the configured receiver over its runtime bridge. Installing the Mapster engine software on a receiver is the Ascent Control host (Widget Manager); this sends map datasets to a receiver that already has it.','warn');
   body+=`<div class="toolbar">`
     +`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`
-    +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
+    +(receiverAction('clear-cache')?`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`:'')
     // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
     +`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`
     +`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
     +`<button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`
-    +`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`
-    +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
+    +(receiverAction('clear-cot')?`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`:'')
+    +(receiverAction('manual-plan')?`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`:'')
     +`</div>`;
   if(dp.clearResult) body+=notice(dp.clearResult,'');
   if(dp.showOverlayResult) body+=notice(dp.showOverlayResult,'');
@@ -713,8 +726,8 @@ function mapsDeployPanel(){
   if(rt?.reason) body+=notice(rt.reason);
   else if(rt?.probe&&!rt.probe.reachable&&rt.probe.message) body+=notice(humanError(rt.probe.message),'warn');
   body+=`<div class="toolbar">`
-    +`<button class="secondary" id="rtConnect"${state.vrxRuntimeBusy?' disabled':''}>CONNECT RUNTIME</button>`
-    +`<button class="secondary" id="rtDisconnect"${!linked||state.vrxRuntimeBusy?' disabled':''}>DISCONNECT</button>`
+    +(receiverAction('connect')?`<button class="secondary" id="rtConnect"${state.vrxRuntimeBusy?' disabled':''}>CONNECT RUNTIME</button>`:'')
+    +(receiverAction('connect')?`<button class="secondary" id="rtDisconnect"${!linked||state.vrxRuntimeBusy?' disabled':''}>DISCONNECT</button>`:'')
     +`<button class="secondary" id="rtProbe"${state.vrxRuntimeBusy?' disabled':''}>PROBE</button>`
     +`</div>`;
   if(state.vrxRuntimeError) body+=notice(humanError(state.vrxRuntimeError),'error');
@@ -1029,14 +1042,18 @@ function renderMaps(){
   out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
   out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
-  if(!hostOnly){ out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`; out+=mapsDeployPanel(); out+=rcZoomPanel(); }
+  if(!hostOnly){
+    if(receiverAction('storage'))out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`;
+    out+=mapsDeployPanel();
+    if(receiverAction('rc-zoom'))out+=rcZoomPanel();
+  }
   out+=mapsLibraryPanel();
-  if(!hostOnly)out+=cotPanel();
+  if(!hostOnly&&receiverAction('cot'))out+=cotPanel();
   $('#content').innerHTML=out;
   bindMapsView();
   bindMaps();
   if(!hostOnly){ bindDeploy(); bindRcZoom(); }
-  if(!hostOnly&&!state.rcZoom && !state.rcZoomLoading){
+  if(!hostOnly&&receiverAction('rc-zoom')&&!state.rcZoom && !state.rcZoomLoading){
     state.rcZoomLoading=true;
     reloadRcZoom().then(render).finally(()=>{state.rcZoomLoading=false;});
   }
@@ -1056,7 +1073,7 @@ function bindMaps(){
   const m=mapsState(); const f=m.form;
   if(m.mapObj){ try{ m.mapObj.remove(); }catch{} m.mapObj=null; m.mapRedraw=null; m.mapSetCentre=null; }
   initMapPicker();
-  if(m.view!=='packages'){
+  if(m.view!=='packages'&&receiverAction('cot')){
     bindCot();
     if(!cotState().doc&&!cotState().error) reloadCot().then(()=>{ if(state.view==='maps') render(); });
   }
@@ -1147,6 +1164,15 @@ function bindMaps(){
     try{ const r=await post('/api/maps/import',{path}); m.importResult=r.imported; m.importPath=''; await reloadMaps(); }
     catch(e){ m.importError=e; }
     m.importBusy=false; render();
+  });
+  $('#mapImportLegacy')?.addEventListener('click',async()=>{
+    if(m.legacyImportBusy)return;
+    m.legacyImportBusy=true; m.legacyImportResult=null; m.legacyImportError=null; render();
+    try{
+      m.legacyImportResult=await post('/api/maps/import-legacy',{});
+      await reloadMaps();
+    }catch(e){ m.legacyImportError=e; }
+    finally{ m.legacyImportBusy=false; render(); }
   });
   $('#mapOverlayPath')?.addEventListener('input',e=>{m.overlayPath=e.target.value;m.grgPreview=null;});
   $('#mapGrgBase')?.addEventListener('change',e=>{m.grgBase=e.target.value;});
