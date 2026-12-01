@@ -160,3 +160,16 @@ label { color:var(--muted); font:700 10px var(--mono); letter-spacing:.03em; dis
 .deploy-step-command { margin: 0; }
 
 :root[data-embedded="true"] [data-standalone-preference] { display: none; }
+
+/* The host supplies the application chrome and page gutters. */
+:root[data-embedded="true"] { --type-body:500 11px/1.5 var(--mono); --type-value:650 11px/1.48 var(--mono); }
+:root[data-embedded="true"] .app-head { display:none; }
+:root[data-embedded="true"] .app-head:has(.status[data-state="error"]) {
+  display:block; padding:0 0 8px; border:0; background:transparent;
+}
+:root[data-embedded="true"] .app-head .brand { display:none; }
+:root[data-embedded="true"] main#content { max-width:none; margin:0; padding:0 0 12px; }
+:root[data-embedded="true"] .page-head-visible {
+  position:absolute; width:1px; height:1px; margin:-1px; padding:0;
+  overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}

@@ -1021,7 +1021,7 @@ function renderMaps(){
   if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
   if(m.error) out+=notice(humanError(m.error),'error');
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
-  out+=`<div class="toolbar"><div class="segmented segmented-3">`
+  out+=`<div class="toolbar"><div class="segmented">`
     +modeBtn('packages','MAP BUILDER')
     +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP'):'')
     +`</div></div>`;
