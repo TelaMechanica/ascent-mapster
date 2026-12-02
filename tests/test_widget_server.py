@@ -32,7 +32,7 @@ import widget_server  # noqa: E402
 
 def test_identity_is_standalone_mapster():
     assert widget_server.WIDGET_ID == "mapster"
-    assert widget_server.WIDGET_VERSION == "0.1.2"
+    assert widget_server.WIDGET_VERSION == "0.1.3"
 
 
 def test_route_table_declares_the_map_surface():
@@ -101,7 +101,7 @@ def test_status_reports_identity(server):
     status, raw = _get(server, "/status")
     assert status == 200
     doc = json.loads(raw)
-    assert doc["id"] == "mapster" and doc["version"] == "0.1.2"
+    assert doc["id"] == "mapster" and doc["version"] == "0.1.3"
 
 
 def test_index_and_widget_assets_served(server):

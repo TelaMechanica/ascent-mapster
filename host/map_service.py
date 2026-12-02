@@ -1675,9 +1675,12 @@ def maps_delete(body: dict) -> dict:
     if body.get("confirm") is not True:
         raise maptiles.MapTileError("CONFIRM_REQUIRED", "the request must set confirm=true")
     wanted = body.get("names")
+    if "names" in body and (not isinstance(wanted, list) or not wanted or
+                            any(not isinstance(name, str) or not name for name in wanted)):
+        raise maptiles.MapTileError("MAP_NAMES_REQUIRED", "Select at least one local map.")
     removed, failed, freed = [], [], 0
     for pkg in maps_packages():
-        if wanted and pkg["name"] not in wanted:
+        if wanted is not None and pkg["name"] not in wanted:
             continue
         for path in (Path(pkg["path"]), Path(pkg["path"]).with_suffix(".manifest.json")):
             if not path.exists():
@@ -1690,7 +1693,7 @@ def maps_delete(body: dict) -> dict:
             except OSError as e:
                 failed.append({"file": path.name,
                                "reason": sanitize_error(f"{type(e).__name__}: {e.strerror or e}")})
-    return {"ok": not failed, "removed": removed, "failed": failed,
+    return {"ok": not failed, "message": "Some local map files could not be removed." if failed else "", "removed": removed, "failed": failed,
             "freed_bytes": freed, "state": maps_document(host_only=True)}
 
 

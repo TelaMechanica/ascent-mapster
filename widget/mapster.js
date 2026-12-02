@@ -611,13 +611,23 @@ function mapsLibraryPanel(){
   }
   body+=`<h3>TILE SOURCES</h3>`;
   body+=pkgs.length
-    ? `<table><thead><tr><th>NAME</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th></tr></thead><tbody>`
+    ? `<table><thead><tr><th>NAME</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th><th></th></tr></thead><tbody>`
       +pkgs.map(p=>`<tr><td class="row-name">${esc(p.name)}</td>`
         +`<td>${esc(p.source||'—')}${p.imported?' <span class="muted">· imported</span>':''}</td>`
         +`<td><code>${p.zoom_min!=null?`z${p.zoom_min}–z${p.zoom_max}`:'—'}</code></td>`
-        +`<td>${p.tiles??'—'}</td><td>${(p.bytes/1048576).toFixed(2)} MB</td></tr>`).join('')
+        +`<td>${p.tiles??'—'}</td><td>${(p.bytes/1048576).toFixed(2)} MB</td>`
+        +`<td><button class="secondary" data-map-delete="${esc(p.name)}" aria-label="Delete ${esc(p.name)} from this PC"${m.deleteBusy?' disabled':''}>DELETE…</button></td></tr>`).join('')
       +`</tbody></table>`
     : '<div class="empty">NO TILE SOURCES YET</div>';
+  if(m.deleteSelection){
+    const names=m.deleteSelection;
+    const target=names.length===1?`“${esc(names[0])}”`:`${names.length} maps`;
+    body+=`<div class="toolbar" role="group" aria-label="Confirm map deletion">
+      <span>Delete ${target} from this PC?</span>
+      <button class="secondary" id="mapDeleteConfirm">DELETE</button>
+      <button class="secondary" id="mapDeleteCancel">CANCEL</button></div>`;
+  }
+  if(m.deleteError)body+=notice(humanError(m.deleteError),'error');
   body+=`<div class="toolbar">`
     +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="Map file (.sqlite)" value="${esc(m.importPath||'')}">`
     +`<button class="secondary" id="mapImportBrowse">BROWSE…</button>`
@@ -655,7 +665,7 @@ function mapsLibraryPanel(){
   if(ovs.length)body+=`<details><summary>PREVIOUSLY IMPORTED OVERLAY RECORDS</summary>`
     +notice('Old records are not maps. Select the source KMZ/KML above.')
     +ovs.map(o=>kv(o.name,'Import record only',false)).join('')+'</details>';
-  if(pkgs.length) body+=`<div class="toolbar"><button class="secondary" id="mapClearLocal">CLEAR LOCAL PACKAGES…</button></div>`;
+  if(advancedOn() && pkgs.length)body+=`<div class="toolbar"><button class="secondary" id="mapClearLocal"${m.deleteBusy?' disabled':''}>CLEAR LOCAL PACKAGES…</button></div>`;
   return panel('PACKAGE LIBRARY',body);
 }
 
@@ -1157,17 +1167,26 @@ function bindMaps(){
     catch(e){ m.error=e; } render();
   });
   if($('#mapCancel'))$('#mapCancel').onclick=cancelMapBuild;
-  $('#mapClearLocal')?.addEventListener('click',async()=>{
-    const pkgs=m.doc?.packages||[];
-    const total=(m.doc?.packages_bytes||0)/1048576;
-    if(!confirm(`Delete ${pkgs.length} package(s) totalling ${total.toFixed(1)} MB from this PC?\n\n`
-      +pkgs.map(p=>`  ${p.name}  ${(p.bytes/1048576).toFixed(1)} MB`).join('\n')
-      +`\n\nThis removes local files only. Nothing on a VRX is touched.`)) return;
-    try{ const r=await post('/api/maps/delete',{confirm:true});
-      if(r.failed?.length) m.error=Error(`${r.failed.length} file(s) could not be removed.`);
-      await reloadMaps(); }
-    catch(e){ m.error=e } render();
+  const deleteLocalMaps=async names=>{
+    if(m.deleteBusy)return;
+    m.deleteBusy=true; m.deleteSelection=null; m.deleteError=null; render();
+    try{
+      const result=await post('/api/maps/delete',{confirm:true,names});
+      if(!result.removed?.length)m.deleteError=Error('The selected maps were already missing.');
+    }catch(e){ m.deleteError=e; }
+    await reloadMaps();
+    m.deleteBusy=false; render();
+  };
+  $$('[data-map-delete]').forEach(button=>button.addEventListener('click',()=>{
+    m.deleteSelection=[button.dataset.mapDelete]; render();
+    $('#mapDeleteConfirm')?.focus();
+  }));
+  $('#mapClearLocal')?.addEventListener('click',()=>{
+    const names=(m.doc?.packages||[]).map(pkg=>pkg.name);
+    if(names.length){ m.deleteSelection=names; render(); $('#mapDeleteConfirm')?.focus(); }
   });
+  $('#mapDeleteConfirm')?.addEventListener('click',()=>deleteLocalMaps(m.deleteSelection));
+  $('#mapDeleteCancel')?.addEventListener('click',()=>{ m.deleteSelection=null; render(); });
   $('#mapImportPath')?.addEventListener('input',e=>{ m.importPath=e.target.value; });
   $('#mapImportBrowse')?.addEventListener('click',async()=>{
     m.importError=null;

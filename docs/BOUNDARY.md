@@ -8,7 +8,7 @@ it does not host Mapster's logic.
 
 - **id:** `mapster`
 - **display name:** `ASCENT Mapster`
-- **version:** `0.1.2`
+- **version:** `0.1.3`
 
 ## What belongs to Mapster
 

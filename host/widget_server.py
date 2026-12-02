@@ -29,7 +29,7 @@ import caddx_mgrs  # noqa: E402
 import caddx_rc_actions as rcact  # noqa: E402
 
 WIDGET_ID = 'mapster'
-WIDGET_VERSION = '0.1.2'
+WIDGET_VERSION = '0.1.3'
 ASSET_ROOT = Path(__file__).resolve().parents[1] / 'widget'
 MAX_HTTP_BODY = 256 * 1024
 

@@ -6,7 +6,7 @@ It is the same class of package as Tracker: a self-contained bundle with its own
 loopback host server and its own `widget/` UI. The base host application
 (Ascent Control / Ascent Control+) only scans, moves, loads and unloads widgets.
 
-- **id:** `mapster` · **display name:** `ASCENT Mapster` · **version:** `0.1.2`
+- **id:** `mapster` · **display name:** `ASCENT Mapster` · **version:** `0.1.3`
 - Mapster is **not** an AC+-gated extension. See [docs/BOUNDARY.md](docs/BOUNDARY.md).
 
 ## What it does

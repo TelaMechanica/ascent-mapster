@@ -299,3 +299,23 @@ def test_import_industrial_maps_preserves_originals_and_existing_names(tmp_path,
     assert ms.maps_import_legacy({})['copied'] == 0
     with pytest.raises(tiles.MapTileError):
         ms.maps_import_legacy({'path': str(destination)})
+
+
+def test_delete_local_map_keeps_other_packages(tmp_path, monkeypatch):
+    monkeypatch.setattr(ms, 'maps_dir', lambda: tmp_path)
+    monkeypatch.setattr(ms, 'maps_document', lambda *, host_only: {})
+    selected = tmp_path / 'selected.sqlite'
+    metadata = tmp_path / 'selected.manifest.json'
+    other = tmp_path / 'other.sqlite'
+    selected.write_bytes(b'map')
+    metadata.write_text('{}')
+    other.write_bytes(b'other map')
+    for invalid in ([], None, 'selected'):
+        with pytest.raises(tiles.MapTileError):
+            ms.maps_delete({'confirm': True, 'names': invalid})
+        assert selected.exists() and other.exists()
+    result = ms.maps_delete({'confirm': True, 'names': ['selected']})
+    assert result['ok']
+    assert result['removed'] == [selected.name, metadata.name]
+    assert not selected.exists() and not metadata.exists()
+    assert other.read_bytes() == b'other map'
