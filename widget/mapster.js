@@ -114,7 +114,8 @@ function mapsState(){
   return state.maps;
 }
 function receiverAction(name){
-  const document = mapsState().doc;
+  const document = mapsState().receiverDocument;
+  if (!document) return false;
   const contract = document?.runtime_capabilities;
   if (contract) {
     const session = contract.receiver_session;
@@ -136,6 +137,7 @@ function deployState(){
 async function reloadMaps(){
   const m=mapsState();
   const hostOnly=m.view==='packages',request={};m.documentRequest=request;
+  m.receiverDocument=null;
   try{
     const doc=await fetchJson(hostOnly?'/api/maps?host_only=1':'/api/maps',true,10000);
     if(m.documentRequest!==request)return;
@@ -145,6 +147,7 @@ async function reloadMaps(){
       m.view='packages';
       return reloadMaps();
     }
+    if(!hostOnly)m.receiverDocument=doc;
     if(!m.buildObservation||!m.buildObservation.running)m.buildObservation=doc.build;
     queueMapBuildPoll();
     if(!hostOnly){ const c=cotState(); c.receiver=doc.vrx?.cot??null; c.receiverReadAt=Date.now(); }
@@ -704,12 +707,12 @@ function mapsDeployPanel(){
   const rt=state.vrxRuntime;
   body+=notice('Deploy a built dataset to the configured receiver over its runtime bridge. Installing the Mapster engine software on a receiver is the Ascent Control host (Widget Manager); this sends map datasets to a receiver that already has it.','warn');
   body+=`<div class="toolbar">`
-    +`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`
+    +(receiverAction('deploy')?`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`:'')
     +(receiverAction('clear-cache')?`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`:'')
     // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
-    +`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`
-    +`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
-    +`<button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`
+    +(receiverAction('status')?`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`:'')
+    +(receiverAction('visibility')?`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>
+    <button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`:'')
     +(receiverAction('clear-cot')?`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`:'')
     +(receiverAction('manual-plan')?`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`:'')
     +`</div>`;
@@ -768,6 +771,7 @@ function bindDeploy(){
   if(sel) sel.onchange=()=>{ dp.name=sel.value; dp.job=null; dp.manual=null; dp.clearResult=null; render(); };
   const go=$('#depGo');
   if(go) go.onclick=async()=>{
+    if(!receiverAction('deploy'))return;
     if(!dp.name){ dp.error='Choose a package first.'; render(); return; }
     dp.error=null;
     try{ dp.job=await post('/api/maps/deploy',{name:dp.name}); render(); pollDeploy(); }
@@ -783,7 +787,7 @@ function bindDeploy(){
   });
   document.querySelectorAll('[data-map-overlay]').forEach(button=>button.addEventListener('click',async()=>{
     const action=button.dataset.mapOverlay;
-    if(dp.overlayBusy)return;
+    if(dp.overlayBusy||!receiverAction('visibility'))return;
     dp.overlayBusy=true; dp.error=null; dp.showOverlayResult=null; render();
     try{
       const result=await post(`/api/maps/${action}-overlay`,{});
@@ -794,6 +798,7 @@ function bindDeploy(){
   }));
   // (c) CHECK VRX -- explicit map-status read (connects on demand, then reports).
   $('#depCheck')?.addEventListener('click',async()=>{
+    if(!receiverAction('status'))return;
     dp.error=null;
     try{ await post('/api/maps/vrx-status',{}); }catch(e){ dp.error=e; }
     await reloadMaps(); await reloadVrxRuntime(); render();
@@ -1041,7 +1046,8 @@ function renderMaps(){
     return;
   }
   if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
-  if(m.error) out+=notice(humanError(m.error),'error');
+  if(m.error) out+=notice(humanError(m.error),'error')
+    +'<div class="toolbar"><button class="secondary" id="mapRetry">RETRY</button></div>';
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
   out+=`<div class="toolbar"><div class="segmented">`
     +modeBtn('packages','MAP BUILDER')
@@ -1059,6 +1065,7 @@ function renderMaps(){
   out+=mapsLibraryPanel();
   if(!hostOnly&&receiverAction('cot'))out+=cotPanel();
   $('#content').innerHTML=out;
+  $('#mapRetry')?.addEventListener('click',()=>reloadMaps().then(render));
   bindMapsView();
   bindMaps();
   if(!hostOnly){ bindDeploy(); bindRcZoom(); }
