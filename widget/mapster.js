@@ -625,9 +625,9 @@ function mapsLibraryPanel(){
   body+=notice('Choose a .sqlite map file, including an ATAK cache. Mapster copies it into the library.');
   if(m.importError) body+=notice(humanError(m.importError.message||m.importError),'error');
   if(m.importResult) body+=notice(`Imported “${esc(m.importResult.source?.name||m.importResult.path||'map')}” — ${m.importResult.tiles_stored} tiles, z${m.importResult.zoom_min}–z${m.importResult.zoom_max}.`,'');
-  if(d.legacy_maps_available){
+  if(advancedOn() && d.legacy_maps_available){
     body+=`<div class="toolbar"><button class="secondary" id="mapImportLegacy"${m.legacyImportBusy?' disabled':''}>
-      ${m.legacyImportBusy?'IMPORTING…':'IMPORT MAPS FROM OLDER ASCENT CONTROL'}</button></div>`;
+      ${m.legacyImportBusy?'IMPORTING…':'IMPORT LEGACY MAPS'}</button></div>`;
     body+=notice('Copies maps from the old library on this PC. Existing filenames are skipped.');
     if(m.legacyImportResult){
       const {copied,skipped,failed,metadata_failed}=m.legacyImportResult;
