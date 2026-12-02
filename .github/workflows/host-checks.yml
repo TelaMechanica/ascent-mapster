@@ -22,6 +22,7 @@ jobs:
         run: |
           python3 -B -m pytest tests
           node --check widget/mapster.js
+          node tests/widget_mapster_session.cjs
       - name: Source privacy checks
         run: |
           python3 tools/check_tree.py
