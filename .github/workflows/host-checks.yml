@@ -41,26 +41,26 @@ jobs:
           python3 tools/build_mapster_widget.py "$out/standalone-repeat.zip"
           cmp "$out/standalone.zip" "$out/standalone-repeat.zip"
           python3 public-sdk/tools/privacy_review.py --root "$out"
-      - name: Check out the approved Mapster 1.2.8 desktop source
+      - name: Check out the approved Mapster 1.2.9 desktop source
         if: github.event.repository.private && github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 700cbd427d86c61e3da6ae2bff03297b4b748c95
+          ref: e1dfeb93b46628248da729268974be7b99df4e9f
           path: approved-release-source
           persist-credentials: false
-      - name: Rebuild and verify the Mapster 1.2.8 desktop component
+      - name: Rebuild and verify the Mapster 1.2.9 desktop component
         if: github.event.repository.private && github.event_name != 'pull_request'
         run: |
-          archive=ascent-mapster-bench-700cbd4.zip
+          archive=ascent-mapster-bench-e1dfeb9.zip
           python3 approved-release-source/tools/build_mapster_widget.py "$RUNNER_TEMP/$archive"
           cd "$RUNNER_TEMP"
-          printf '%s  %s\n' 6c0b298cf668414b34dae378727112d1a497eb42c1aa14c87b3de3fc2fcf00a3 "$archive" | sha256sum -c -
+          printf '%s  %s\n' 00e139155e57d8e1f940d69846e36a5590758a4ae0a28c1e02f3702798933bfe "$archive" | sha256sum -c -
       - name: Retain the verified desktop component
         if: github.event.repository.private && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mapster-1.2.8-verified-view
-          path: ${{ runner.temp }}/ascent-mapster-bench-700cbd4.zip
+          name: mapster-1.2.9-verified-view
+          path: ${{ runner.temp }}/ascent-mapster-bench-e1dfeb9.zip
           if-no-files-found: error
       - name: Rebuild the complete reviewed Mapster ZIP
         if: github.event.repository.private && github.event_name == 'workflow_dispatch'
@@ -68,13 +68,13 @@ jobs:
           GH_TOKEN: ${{ secrets.MAPSTER_DRAFT_RELEASE_TOKEN }}
         run: |
           test -n "$GH_TOKEN" || { echo "MAPSTER_DRAFT_RELEASE_TOKEN is required for draft asset access"; exit 1; }
-          gh release download v1.2.8 --repo "${{ github.repository }}" --pattern ascent-mapster-1.2.8.zip --dir "$RUNNER_TEMP"
+          gh release download v1.2.9 --repo "${{ github.repository }}" --pattern ascent-mapster-1.2.9.zip --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/rebuilt"
-          python3 tools/rebuild_bench_release.py "$RUNNER_TEMP/ascent-mapster-1.2.8.zip" "$RUNNER_TEMP/ascent-mapster-bench-700cbd4.zip" "$RUNNER_TEMP/rebuilt/ascent-mapster-1.2.8.zip"
+          python3 tools/rebuild_bench_release.py "$RUNNER_TEMP/ascent-mapster-1.2.9.zip" "$RUNNER_TEMP/ascent-mapster-bench-e1dfeb9.zip" "$RUNNER_TEMP/rebuilt/ascent-mapster-1.2.9.zip"
       - name: Retain the rebuilt Mapster ZIP
         if: github.event.repository.private && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mapster-1.2.8-verified-package
-          path: ${{ runner.temp }}/rebuilt/ascent-mapster-1.2.8.zip
+          name: mapster-1.2.9-verified-package
+          path: ${{ runner.temp }}/rebuilt/ascent-mapster-1.2.9.zip
           if-no-files-found: error

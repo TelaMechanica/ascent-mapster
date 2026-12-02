@@ -5,8 +5,8 @@ from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-RELEASE_SHA256 = '563193d0f3695dfb7d2314da8baab60a4973392a97e470f47b5f19e78846df04'
-DESKTOP = 'ascent-mapster-bench-700cbd4.zip'
+RELEASE_SHA256 = 'ef3db8cfafea062d807c792b5795c77cb6b3375b5cc3029d92ee24e712edfd3f'
+DESKTOP = 'ascent-mapster-bench-e1dfeb9.zip'
 
 
 def rebuild(release, desktop, output):
