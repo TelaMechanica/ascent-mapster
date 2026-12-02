@@ -55,10 +55,18 @@ jobs:
           python3 approved-release-source/tools/build_mapster_widget.py "$RUNNER_TEMP/$archive"
           cd "$RUNNER_TEMP"
           printf '%s  %s\n' 6c0b298cf668414b34dae378727112d1a497eb42c1aa14c87b3de3fc2fcf00a3 "$archive" | sha256sum -c -
-      - name: Retain the verified desktop component
+      - name: Rebuild the complete reviewed Mapster ZIP
+        if: github.event.repository.private && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.8 --repo "${{ github.repository }}" --pattern ascent-mapster-1.2.8.zip --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/rebuilt"
+          python3 tools/rebuild_bench_release.py "$RUNNER_TEMP/ascent-mapster-1.2.8.zip" "$RUNNER_TEMP/ascent-mapster-bench-700cbd4.zip" "$RUNNER_TEMP/rebuilt/ascent-mapster-1.2.8.zip"
+      - name: Retain the rebuilt Mapster ZIP
         if: github.event.repository.private && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mapster-1.2.8-verified-view
-          path: ${{ runner.temp }}/ascent-mapster-bench-700cbd4.zip
+          name: mapster-1.2.8-verified-package
+          path: ${{ runner.temp }}/rebuilt/ascent-mapster-1.2.8.zip
           if-no-files-found: error
