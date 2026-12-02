@@ -63,16 +63,15 @@ jobs:
           path: ${{ runner.temp }}/ascent-mapster-bench-e1dfeb9.zip
           if-no-files-found: error
       - name: Rebuild the complete reviewed Mapster ZIP
-        if: github.event.repository.private && github.event_name == 'workflow_dispatch'
+        if: github.event.repository.private && github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ secrets.MAPSTER_DRAFT_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test -n "$GH_TOKEN" || { echo "MAPSTER_DRAFT_RELEASE_TOKEN is required for draft asset access"; exit 1; }
           gh release download v1.2.9 --repo "${{ github.repository }}" --pattern ascent-mapster-1.2.9.zip --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/rebuilt"
           python3 tools/rebuild_bench_release.py "$RUNNER_TEMP/ascent-mapster-1.2.9.zip" "$RUNNER_TEMP/ascent-mapster-bench-e1dfeb9.zip" "$RUNNER_TEMP/rebuilt/ascent-mapster-1.2.9.zip"
       - name: Retain the rebuilt Mapster ZIP
-        if: github.event.repository.private && github.event_name == 'workflow_dispatch'
+        if: github.event.repository.private && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: mapster-1.2.9-verified-package
