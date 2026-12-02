@@ -40,7 +40,7 @@ def build(output, *, sdk_cli=None):
     manifest = {
         'schema': 'ascent.widget.v0',
         'id': 'mapster',
-        'version': '0.1.0',
+        'version': '0.1.1',
         'sdk': '0.1',
         'display_name': 'ASCENT Mapster',
         'capabilities': [],

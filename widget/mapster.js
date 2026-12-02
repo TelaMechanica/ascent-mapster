@@ -27,6 +27,7 @@ const translateMarkup = h => h;
 const safeErr = v => { const x=String(v??'').replace(/[A-Z]:\\[^:\r\n]+/gi,'<local-path>').replace(/\\\\[^:\r\n]+/g,'<network-path>'); if(/failed to fetch/i.test(x)) return 'LOCAL RUNTIME REQUEST FAILED'; return x.slice(0,240); };
 
 const ERROR_SENTENCES = {
+  LEGACY_MAP_LIBRARY_UNAVAILABLE: 'The older Ascent Control map library is unavailable.',
   RECEIVER_REQUIRED: 'A connected Ascent receiver is required. The map builder runs on this PC; deploying to a receiver is done by the Ascent Control host.',
   BROWSE_UNAVAILABLE: 'A native file chooser is not available here. Type the path to the file instead.',
   NO_HOST_POSITION: 'The standalone widget has no aircraft position to forward.',
@@ -603,30 +604,31 @@ function mapsBuildPanel(){
 
 function mapsLibraryPanel(){
   const m=mapsState(); const d=m.doc||{}; const pkgs=d.packages||[]; const ovs=d.overlays||[];
-  let body=kv('Directory',d.directory||'—')+kv('Tile sources',pkgs.length)+kv('Overlays',ovs.length)
-    +kv('Total on this PC',`${((d.packages_bytes||0)/1048576).toFixed(1)} MB`,false);
-  body+=notice('Load ONE tile source (the base map), then load or unload OVERLAYS on top of it. Tile sources are .sqlite map packages; overlays are KMZ/KML.');
+  let body=kv('Total on this PC',`${((d.packages_bytes||0)/1048576).toFixed(1)} MB`,false);
+  if(advancedOn()){
+    body+=kv('Directory',d.directory||'—')+kv('Overlays',ovs.length);
+    if(d.device?.note)body+=notice(d.device.note);
+  }
   body+=`<h3>TILE SOURCES</h3>`;
   body+=pkgs.length
-    ? `<table><thead><tr><th>NAME</th><th>KIND</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th></tr></thead><tbody>`
-      +pkgs.map(p=>`<tr><td class="row-name">${esc(p.name)}</td><td>${valText(val('TILE SOURCE','muted'))}</td>`
+    ? `<table><thead><tr><th>NAME</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th></tr></thead><tbody>`
+      +pkgs.map(p=>`<tr><td class="row-name">${esc(p.name)}</td>`
         +`<td>${esc(p.source||'—')}${p.imported?' <span class="muted">· imported</span>':''}</td>`
         +`<td><code>${p.zoom_min!=null?`z${p.zoom_min}–z${p.zoom_max}`:'—'}</code></td>`
         +`<td>${p.tiles??'—'}</td><td>${(p.bytes/1048576).toFixed(2)} MB</td></tr>`).join('')
       +`</tbody></table>`
     : '<div class="empty">NO TILE SOURCES YET</div>';
-  body+=notice(`The total above is MEASURED — it is what these files occupy on this PC. ${d.device?.note||''}`,'warn');
   body+=`<div class="toolbar">`
-    +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="path to a .sqlite tile store" value="${esc(m.importPath||'')}">`
+    +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="Map file (.sqlite)" value="${esc(m.importPath||'')}">`
     +`<button class="secondary" id="mapImportBrowse">BROWSE…</button>`
     +`<button class="action" id="mapImport"${m.importBusy?' disabled':''}>${m.importBusy?'IMPORTING…':'IMPORT MAP'}</button></div>`;
-  body+=notice('Import a map built elsewhere, or a native ATAK/OSMdroid cached map (.sqlite). The file is validated and copied into the library; the original is left untouched.');
+  body+=notice('Choose a .sqlite map file, including an ATAK cache. Mapster copies it into the library.');
   if(m.importError) body+=notice(humanError(m.importError.message||m.importError),'error');
   if(m.importResult) body+=notice(`Imported “${esc(m.importResult.source?.name||m.importResult.path||'map')}” — ${m.importResult.tiles_stored} tiles, z${m.importResult.zoom_min}–z${m.importResult.zoom_max}.`,'');
   if(d.legacy_maps_available){
     body+=`<div class="toolbar"><button class="secondary" id="mapImportLegacy"${m.legacyImportBusy?' disabled':''}>
-      ${m.legacyImportBusy?'IMPORTING…':'IMPORT INDUSTRIAL MAPS'}</button></div>`;
-    body+=notice('Copies local tile packages into this library. Files with the same name are skipped.');
+      ${m.legacyImportBusy?'IMPORTING…':'IMPORT MAPS FROM OLDER ASCENT CONTROL'}</button></div>`;
+    body+=notice('Copies maps from the old library on this PC. Existing filenames are skipped.');
     if(m.legacyImportResult){
       const {copied,skipped,failed,metadata_failed}=m.legacyImportResult;
       body+=notice(`Imported ${copied} maps. Skipped ${skipped} existing or unsupported files. ${failed} maps and ${metadata_failed} metadata files could not be copied.`,failed||metadata_failed?'warn':'');
@@ -634,7 +636,7 @@ function mapsLibraryPanel(){
     if(m.legacyImportError)body+=notice(humanError(m.legacyImportError),'error');
   }
   body+=`<h3>ADD A GRG TO AN EXISTING MAP</h3>`;
-  body+=notice('Bake the GRG into a basemap copy. Originals stay unchanged; no redownload. Rebuild to remove the GRG.');
+  body+=notice('Create a new map with a raster KMZ or KML overlay.');
   body+=`<div class="toolbar map-file-actions">`
     +`<input class="text-input" id="mapOverlayPath" placeholder="Path to a raster .kmz or .kml GRG" value="${esc(m.overlayPath||'')}"${m.overlayBusy?' disabled':''}>`
     +`<button class="secondary" id="mapOverlayBrowse"${m.overlayBusy?' disabled':''}>BROWSE…</button>`
@@ -643,7 +645,7 @@ function mapsLibraryPanel(){
     +`<label>Base map <select id="mapGrgBase">${pkgs.map(p=>`<option value="${esc(p.name)}"${m.grgBase===p.name?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`
     +`<label>New map name <input id="mapGrgName" value="${esc(m.grgName||'')}" placeholder="Basemap_with_GRG"></label>`
     +`<button class="action" id="mapGrgFlatten"${!pkgs.length||m.overlayBusy||mapsBuildState()?.running?' disabled':''}>CREATE COMPOSITE MAP</button></div>`;
-  body+=notice('Raster GRGs only; existing tiles/zooms. Vector/linked KML and date-line crossings are unsupported.');
+  if(advancedOn())body+=notice('Uses existing tiles and zoom levels. Vector or linked KML and overlays crossing the date line are unsupported.');
   if(m.grgPreview){
     const b=m.grgPreview.bounds;
     body+=kv('GRG bounds',`${b.south.toFixed(6)}, ${b.west.toFixed(6)} → ${b.north.toFixed(6)}, ${b.east.toFixed(6)}`,false);
