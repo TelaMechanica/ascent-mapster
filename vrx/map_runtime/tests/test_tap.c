@@ -87,6 +87,20 @@ int main(void)
     CHECK(!a_tap_path_is_target("/dev/ttyS"), "truncation is NOT a match");
     CHECK(!a_tap_path_is_target(NULL), "NULL path is safe");
 
+    SUITE("Tap: RC UART path override (VRX Pro = ttyS0)");
+    CHECK(a_tap_set_target("/dev/ttyS0"), "a valid /dev/ttyS<N> override is accepted");
+    CHECK(a_tap_path_is_target("/dev/ttyS0"), "after override ttyS0 matches (Pro RC)");
+    CHECK(!a_tap_path_is_target("/dev/ttyS2"), "after override the old default no longer matches");
+    CHECK(!a_tap_set_target("/etc/passwd"), "a non-ttyS path is rejected");
+    CHECK(!a_tap_set_target("ttyS0"), "a relative path is rejected");
+    CHECK(!a_tap_set_target("/dev/ttyS"), "a digit-less path is rejected");
+    CHECK(!a_tap_set_target("/dev/ttyUSB0"), "a different device family is rejected");
+    CHECK(!a_tap_set_target(NULL), "NULL is rejected");
+    CHECK(a_tap_path_is_target("/dev/ttyS0"),
+          "a rejected override leaves the previous target intact");
+    CHECK(a_tap_set_target("/dev/ttyS2"), "restore the default target for the rest of the suite");
+    CHECK(a_tap_path_is_target("/dev/ttyS2"), "default ttyS2 restored");
+
     SUITE("Tap: ring IPC basics (red-team F-TAP-2)");
     unlink(RPATH);
     { a_ring_writer w; a_ring_reader r;
