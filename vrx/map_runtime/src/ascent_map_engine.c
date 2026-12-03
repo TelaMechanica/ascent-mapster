@@ -534,7 +534,12 @@ static void telemetry_poll(void)
     if (CRSF.gps_updates != last_crsf_update) {
         last_crsf_update = CRSF.gps_updates;
         VS.satellites = CRSF.gps.satellites;
-        set_pos(CRSF.gps.lat, CRSF.gps.lon, CRSF.gps.course_cd, 1, 2);
+        /* Prefer the flight controller's true yaw (ATTITUDE 0x1E) for the arrow when
+         * present; fall back to GPS course-over-ground. Yaw is where the airframe points,
+         * course is where it moves -- the arrow wants the former. att_updates == 0 keeps
+         * the exact prior GPS-course behaviour, so this cannot regress a working map. */
+        au16 heading = CRSF.att_updates ? CRSF.att.yaw_cd : CRSF.gps.course_cd;
+        set_pos(CRSF.gps.lat, CRSF.gps.lon, heading, 1, 2);
     }
 
     /* MSP_RAW_GPS is a FALLBACK own-ship source: it fills the position ONLY when

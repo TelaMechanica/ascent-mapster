@@ -21,6 +21,23 @@ int main(void)
     CHECK_EQI(p.gps.altitude_m, 500, "altitude m (1500 - 1000 offset)");
     CHECK_EQI(p.gps.satellites, 12, "satellites");
 
+    /* ---- ATTITUDE (0x1E) decode + integer heading derivation -------- */
+    a_crsf_init(&p);
+    n = mk_crsf_attitude(F, 0xC8, 3142, -1571, 15708); /* pitch +0.3142, roll -0.1571, yaw +pi/2 rad */
+    a_crsf_feed(&p, F, (ausize)n);
+    CHECK_EQI(p.att_updates, 1, "valid ATTITUDE frame accepted");
+    CHECK_EQI(p.att_frames, 1, "attitude frame counted");
+    CHECK_EQI(p.att.pitch_rad_e4, 3142, "raw pitch (rad*1e4) stored");
+    CHECK_EQI(p.att.roll_rad_e4, -1571, "raw roll (rad*1e4) stored, signed");
+    CHECK_EQI(p.att.yaw_rad_e4, 15708, "raw yaw (rad*1e4) stored");
+    CHECK_EQI(p.att.yaw_cd, 9000, "yaw pi/2 rad -> 9000 centidegrees (90 deg)");
+
+    /* ---- negative yaw wraps into 0..35999 --------------------------- */
+    a_crsf_init(&p);
+    n = mk_crsf_attitude(F, 0xC8, 0, 0, -15708); /* yaw -pi/2 -> 270 deg */
+    a_crsf_feed(&p, F, (ausize)n);
+    CHECK_EQI(p.att.yaw_cd, 27000, "yaw -pi/2 wraps to 27000 centidegrees (270 deg)");
+
     /* ---- signed negative lat/lon ------------------------------------ */
     a_crsf_init(&p);
     n = mk_crsf_gps(F, 0xC8, -338600000, -583700000, 0, 0, 1000, 9); /* Buenos Aires */

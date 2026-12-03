@@ -45,6 +45,17 @@ static inline int mk_crsf_rc(au8 *f, au8 addr, const au16 ch[16])
     return 26;
 }
 /* An arbitrary non-GPS CRSF frame (link statistics shaped), correctly CRCed. */
+/* Build an ATTITUDE (0x1E) frame: pitch/roll/yaw as big-endian signed int16 (radians*1e4). */
+static inline int mk_crsf_attitude(au8 *f, au8 addr, as16 pitch, as16 roll, as16 yaw)
+{
+    f[0]=addr; f[1]=8; f[2]=A_CRSF_TYPE_ATTITUDE;
+    f[3]=(au8)((au16)pitch>>8); f[4]=(au8)pitch;
+    f[5]=(au8)((au16)roll>>8);  f[6]=(au8)roll;
+    f[7]=(au8)((au16)yaw>>8);   f[8]=(au8)yaw;
+    f[9]=a_crsf_crc8(f+2,7);   /* CRC over type+payload = len-1 = 7 */
+    return 10;
+}
+
 static inline int mk_crsf_other(au8 *f, au8 addr, au8 type, au8 paylen)
 {
     f[0]=addr; f[1]=(au8)(paylen+2); f[2]=type;
