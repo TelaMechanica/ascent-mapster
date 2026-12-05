@@ -110,7 +110,7 @@ function render(){
 function mapsState(){
   state.maps = state.maps || {doc:null,est:null,error:null,busy:false,view:location.search==='?view=receiver'?'receiver':'packages',
     form:{source:'USGS - Usgsimageryonly',lat:'',lon:'',mgrs:'',width:5,height:'',
-          zmin:12,zmax:16,budget:256,name:''}};
+          zmin:12,zmax:16,budget:16384,name:''}};
   return state.maps;
 }
 function mapsBuildState(){ const m=mapsState(); return m.buildObservation||m.doc?.build; }

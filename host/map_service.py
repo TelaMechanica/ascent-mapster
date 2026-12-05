@@ -61,7 +61,10 @@ from map_rc_control import MapRcControl
 # --------------------------------------------------------------------------------------
 
 MAPS_OPERATION_ID = "map_tile_package_build"
-MAPS_DEFAULT_BUDGET_MB = 256
+# Soft PC-side download limit (NOT device/SD-card free space), user-adjustable per build.
+# Sized generously for large SD-card map builds (operator builds multi-GB regions, e.g. a
+# 5 GB area) so the default does not block them; a tighter per-build value can still be set.
+MAPS_DEFAULT_BUDGET_MB = 16384
 
 # The device-side Ground address. Only used for the optional CoT->goggles forward
 # and the (receiver-required) feed; standalone has no correlated transport, so a
