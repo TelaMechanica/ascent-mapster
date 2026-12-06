@@ -245,8 +245,13 @@ function cotPanel(){
       +`${tags.length?' ('+esc(tags.join(', '))+')':''}</option>`;
   }).join('');
   const running=!!d?.running;
-  let body='<p class="muted">Receive-only ATAK/CoT listener on this PC. It plots players on the map above and forwards each to the goggles; it never transmits to the network. Receiver-side CoT does not require this.</p>';
-  body+=`<button class="secondary" id="cotReceiverRefresh"${c.receiverBusy?' disabled':''}>READ RECEIVER COT STATUS</button>`;
+  const embeddedActions=mapsState().doc?.embedded_receiver_actions;
+  const forwardAvailable=Array.isArray(embeddedActions)?embeddedActions.includes('cot_forward'):
+    Boolean(d?.forward_target&&!d.forward_target.startsWith(':'));
+  let body='<p class="muted">The PC listener plots received ATAK/CoT contacts on this map. '
+    +(forwardAvailable?'Accepted events are sent to the selected receiver.':'Receiver forwarding is not available in this view.')
+    +' Receiver-side CoT runs independently.</p>';
+  if(mapsState().doc?.receiver_bound) body+=`<button class="secondary" id="cotReceiverRefresh"${c.receiverBusy?' disabled':''}>READ RECEIVER COT STATUS</button>`;
   if(c.receiverError)body+=notice(humanError(c.receiverError),'warn');
   const receiver=c.receiver;
   if(receiver?.observed===true){
@@ -264,7 +269,7 @@ function cotPanel(){
   body+=`<div class="kv"><label for="cotPort">PC UDP port</label><span>`
     +`<input id="cotPort" type="number" min="1" max="65535" step="1" placeholder="6969" value="${esc(running?(d.config.port??6969):(c.port??''))}"${running?' disabled':''}>`
     +`</span></div>`;
-  body+=`<label class="switch-row"><span>ENABLE PC COT LISTENER / FORWARDING</span>`
+  body+=`<label class="switch-row"><span>${forwardAvailable?'ENABLE PC COT LISTENER / FORWARDING':'ENABLE PC COT LISTENER'}</span>`
     +`<input id="cotToggle" type="checkbox"${running?' checked':''}><i></i></label>`;
   const cnt=(d&&d.counters)||{};
   body+=kv('PC listener', running
@@ -492,7 +497,7 @@ async function initMapPicker(){
   m.mapSetCentre=setCentre;
   map.on('click',e=>setCentre(e.latlng.lat,e.latlng.lng));
   redraw();
-  if(m.view!=='packages')cotDrawPlayers();
+  cotDrawPlayers();
   setTimeout(()=>map.invalidateSize(),0);
 }
 
@@ -1037,12 +1042,11 @@ function renderMaps(){
     $('#openMapGeometry')?.addEventListener('click',()=>parent.postMessage('ascent:mapster:open-layout',parentOrigin));
     return;
   }
-  out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
+  out+=`<div class="split"><div>${mapsPickerPanel()}${cotPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
   out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
   if(!hostOnly){ out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`; out+=mapsDeployPanel(); out+=rcZoomPanel(); }
   out+=mapsLibraryPanel();
-  if(!hostOnly)out+=cotPanel();
   $('#content').innerHTML=out;
   bindMapsView();
   bindMaps();
@@ -1067,10 +1071,8 @@ function bindMaps(){
   const m=mapsState(); const f=m.form;
   if(m.mapObj){ try{ m.mapObj.remove(); }catch{} m.mapObj=null; m.mapRedraw=null; m.mapSetCentre=null; }
   initMapPicker();
-  if(m.view!=='packages'){
-    bindCot();
-    if(!cotState().doc&&!cotState().error) reloadCot().then(()=>{ if(state.view==='maps') render(); });
-  }
+  bindCot();
+  if(!cotState().doc&&!cotState().error) reloadCot().then(()=>{ if(state.view==='maps') render(); });
   const sync=()=>{
     f.lat=$('#mapLat')?.value??f.lat; f.lon=$('#mapLon')?.value??f.lon;
     f.width=$('#mapW')?.value??f.width; f.height=$('#mapH')?.value??f.height;
