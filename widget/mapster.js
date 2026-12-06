@@ -693,6 +693,7 @@ function mapsDeployPanel(){
     +`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
     +`<button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`
     +`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`
+    +`<button class="secondary" id="depClearAllCot"${busy?' disabled':''}>CLEAR ALL CoT OBJECTS</button>`
     +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
     +`</div>`;
   if(dp.clearResult) body+=notice(dp.clearResult,'');
@@ -780,21 +781,24 @@ function bindDeploy(){
     try{ await post('/api/maps/vrx-status',{}); }catch(e){ dp.error=e; }
     await reloadMaps(); await reloadVrxRuntime(); render();
   });
-  // (b) CLEAR DROPPED POINTS -- clear the receiver's CoT markers (not live contacts).
-  $('#depClearCot')?.addEventListener('click',async()=>{
-    if(!confirm('Clear dropped TAK points from this receiver?\n\n'
-      +'Route points and markers are removed. Live contacts — people and\n'
-      +'vehicles still transmitting — stay on the map.')) return;
+  // Atom-type targets are classified as contacts, even when sent only once.
+  const clearCot=async scope=>{
+    const all=scope==='all';
+    if(!confirm(all
+      ? 'Clear all CoT objects from this receiver?\n\nMarkers and contacts will be removed. Objects still being broadcast may reappear.'
+      : 'Clear dropped markers from this receiver?\n\nContact-type objects remain, including some one-time dropped targets.')) return;
     dp.error=null; dp.cotResult=null;
     try{
-      const r=await post('/api/maps/clear-cot',{scope:'markers'});
+      const r=await post('/api/maps/clear-cot',{scope});
       dp.cotResult=r&&r.ok
-        ? 'Clear request sent. Confirm the points disappear on the receiver. Markers still broadcast by a TAK client can reappear; live contacts are excluded.'
+        ? 'Clear request sent. Confirm the objects disappear on the receiver. Objects still broadcast by a TAK client can reappear.'
         : humanError((r&&(r.message||r.error))||'The receiver refused.');
       dp.cotResultCls=r&&r.ok?'':'warn';
     }catch(e){ dp.error=e; }
     render();
-  });
+  };
+  $('#depClearCot')?.addEventListener('click',()=>clearCot('markers'));
+  $('#depClearAllCot')?.addEventListener('click',()=>clearCot('all'));
   // (d) Runtime bridge link: connect / disconnect / probe.
   const rtAct=async fn=>{
     if(state.vrxRuntimeBusy) return;
