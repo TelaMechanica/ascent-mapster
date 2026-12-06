@@ -1013,6 +1013,58 @@ function bindRcZoom(){
 /* ===========================================================================
    Page assembly
    =========================================================================== */
+function ownshipState(){ return state.ownship ||= {report:null,error:null,busy:false,message:null}; }
+function ownshipPanel(){
+  const o=ownshipState(), report=o.report, config=report?.configuration;
+  let body=notice('Ownship runs on the receiver and shares aircraft position over available receiver networks.');
+  body+=`<button class="secondary" id="ownshipRead"${o.busy?' disabled':''}>READ OWNSHIP</button>`;
+  if(o.error)body+=notice(humanError(o.error),'warn');
+  if(o.message)body+=notice(o.message);
+  if(report){
+    body+=kv('Receiver service',report.installed?(report.running?'Running':'Not running'):'Not installed',false);
+    if(!report.installed) body+=`<button class="action" id="ownshipInstall"${o.busy?' disabled':''}>INSTALL OWNSHIP</button>`;
+    const observation=report.observation;
+    const labels={'selection-unqualified':'Blocked: aircraft switching is not qualified',
+      'waiting-selection':'Waiting for a verified aircraft selection', 'waiting-telemetry':'Waiting for aircraft position',
+      'tap-unavailable':'Receiver telemetry tap unavailable',
+      'active':'Position broadcasting', 'stale':'Position stale; broadcasting stopped', 'clock-unset':'Receiver clock is unset; broadcasting stopped',
+      'network-unavailable':'No eligible network accepted a broadcast', 'partial-network':'Broadcast reached some networks',
+      'disabled':'Disabled', 'config-unavailable':'Configuration unavailable', 'starting':'Starting'};
+    body+=kv('Last receiver observation',observation?(labels[observation.state]||'Unknown'):'Unavailable',false);
+  }
+  if(config){
+    body+=kvControl('Enabled',`<input type="checkbox" id="ownshipEnabled"${config.enabled?' checked':''}>`);
+    body+=kvControl('Callsign',`<input id="ownshipCallsign" maxlength="48" value="${esc(config.callsign)}" placeholder="Receiver serial number">`);
+    body+=kvControl('Stale after (seconds)',`<input id="ownshipStale" type="number" min="1" max="86400" value="${esc(config.stale_seconds)}">`);
+    body+=`<p>Without a fresh position, Ownship initially sends a clearly marked 0,0 placeholder. Broadcasting stops when the configured timeout expires.</p>`;
+    body+=`<button class="action" id="ownshipSave"${o.busy?' disabled':''}>SAVE OWNSHIP</button>`;
+  }
+  return panel('OWNSHIP',body);
+}
+function bindOwnship(){
+  const o=ownshipState();
+  $('#ownshipInstall')?.addEventListener('click',async()=>{
+    if(o.busy||!confirm('Install the Ownship service on the selected receiver?'))return;
+    o.busy=true; o.error=null; o.message=null; render();
+    try{ await post('/api/maps/ownship',{action:'install'}); o.report=null; o.message='Installed. Read Ownship to configure it.'; }
+    catch(error){o.report=null;o.error=error;} finally{o.busy=false;render();}
+  });
+  $('#ownshipRead')?.addEventListener('click',async()=>{
+    if(o.busy)return; o.busy=true; o.error=null; o.message=null; render();
+    try{ const result=await fetchJson('/api/maps/ownship'); if(result.ok===false)throw Error(result.error); o.report=result; }
+    catch(error){o.report=null;o.error=error;} finally{o.busy=false;render();}
+  });
+  $('#ownshipSave')?.addEventListener('click',async()=>{
+    if(o.busy||!o.report?.configuration||!o.report.receiver_session?.boot_id)return;
+    const c=o.report.configuration;
+    const request={enabled:$('#ownshipEnabled').checked,callsign:$('#ownshipCallsign').value,
+      stale_seconds:Number($('#ownshipStale').value),ring:c.ring,revision:c.revision,
+      expected_boot_id:o.report.receiver_session.boot_id};
+    o.busy=true; o.error=null; o.message=null; render();
+    try{ await post('/api/maps/ownship',request); o.report=null; o.message='Saved on the receiver. Read Ownship again to check its current state.'; }
+    catch(error){o.report=null;o.error=error;} finally{o.busy=false;render();}
+  });
+}
 function renderMaps(){
   const m=mapsState();
   const hostOnly=m.view==='packages';
@@ -1037,12 +1089,12 @@ function renderMaps(){
   out+=`<div class="split"><div>${mapsPickerPanel()}${cotPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
   out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
-  if(!hostOnly){ out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`; out+=mapsDeployPanel(); out+=rcZoomPanel(); }
+  if(!hostOnly){ out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`; out+=mapsDeployPanel(); out+=rcZoomPanel(); out+=ownshipPanel(); }
   out+=mapsLibraryPanel();
   $('#content').innerHTML=out;
   bindMapsView();
   bindMaps();
-  if(!hostOnly){ bindDeploy(); bindRcZoom(); }
+  if(!hostOnly){ bindDeploy(); bindRcZoom(); bindOwnship(); }
   if(!hostOnly&&!state.rcZoom && !state.rcZoomLoading){
     state.rcZoomLoading=true;
     reloadRcZoom().then(render).finally(()=>{state.rcZoomLoading=false;});

@@ -256,3 +256,18 @@ Build the stock launcher restore worker with
 The companion stock activation worker accepts an existing enable file when
 the verified supervisor lock and lease are absent. This lets the adapter
 start the runtime after a reboot with the vendor launchers restored.
+
+# Ownship receiver integration
+
+The reviewed Mapster 1.2.13 desktop view offers Ownship in Receiver Map when a
+compatible host supplies the bound Ownship API. The service and its startup
+assets belong to Mapster; they use the existing passive receiver telemetry ring
+and do not open the aircraft UART or control Picker. GPS fixes are published as
+CoT until their configured stale timeout. The MAX receiver package remains an
+explicit, verified install; importing the desktop view alone does not install it.
+
+The receiver source and native fixtures live in `receiver/ownship`. Build the
+receiver executable with `receiver/ownship/build-aarch64.sh` and package the
+reviewed output with `tools/build_ownship_max_package.py`. These are software
+checks only. Reception on the actual receiver interfaces, clock retention, and
+independent lifetime of the shared telemetry provider require bench evidence.
