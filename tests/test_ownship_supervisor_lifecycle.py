@@ -60,9 +60,9 @@ def test_additive_install_preserves_configuration_and_rejects_replacement(tmp_pa
     for name, data in blobs.items():
         (payload / name).write_bytes(data)
     script = (source / 'install-ownship-max.sh').read_text()
-    old = ['e1a63893b6b5f6be6a3d784c76371c8072bf433086c7eab9753efec46b58edea',
+    old = ['f8d281938ad8372da203f9fa97b1bd94f1685d6acca6752e2c421a35f7f28848',
            '279f488f46f58a85b9d46345452d7369fcfbe197ae4ae53330272be1ae0da504',
-           '87f5a125bf31cd7d694699d95f5ec03c3cc4f6aee5f645589755bbd3cff62d84']
+           'a0a7e7c29868b7e58750e7c8310d0555df5c8a395d01c6d5f7e7b8e8ae98ad1a']
     for previous, data in zip(old, blobs.values()):
         script = script.replace(previous, hashlib.sha256(data).hexdigest())
     script = script.replace('/usrdata/ascent', str(usr)).replace('/etc/init.d', str(init))
