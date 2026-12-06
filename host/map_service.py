@@ -1595,7 +1595,10 @@ def maps_build(body: dict) -> dict:
 
 
 def maps_verify(body: dict) -> dict:
-    return maptiles.verify_package(map_package_path(str((body or {}).get("name") or "")))
+    # The explicit audit route stays strict: full built-package schema + every tile.
+    # The deploy gates and import use the cheap ATAK-friendly default.
+    return maptiles.verify_package(
+        map_package_path(str((body or {}).get("name") or "")), full=True)
 
 
 def maps_delete(body: dict) -> dict:

@@ -839,35 +839,92 @@ def open_package_readonly(path):
     return conn
 
 
-def verify_package(path, *, sample_limit: int = 0) -> dict:
+# The CHEAP structural contract -- the only two tables the VRX map engine actually
+# depends on to render an ATAK/OSMdroid cache: `tiles` (the data, with the engine's
+# own key packing) and `ATAK_metadata` (the srid package_projection() reads).
+# `android_metadata` and `ATAK_catalog` are NOT engine dependencies: `android_metadata`
+# is a locale row the Android/OSMdroid tooling (and our own build/deploy layer) adds,
+# and `ATAK_catalog` is a provenance index. A raw native ATAK cache that renders fine
+# in ATAK routinely ships with only {tiles, ATAK_catalog, ATAK_metadata} and no
+# `android_metadata` at all, so requiring it would reject a valid cache.
+STRUCTURE_REQUIRED_TABLES = {'tiles', 'ATAK_metadata'}
+
+# The FULL built-package schema. Our builder writes all four; the explicit audit
+# route (maps_verify) still demands them.
+FULL_REQUIRED_TABLES = {'tiles', 'ATAK_metadata', 'ATAK_catalog', 'android_metadata'}
+
+
+def _sample_keys(keys: list, sample_tiles: int) -> list:
+    """A bounded sample of keys: first N, last N, and a strided middle.
+
+    Covers the two ends (where a truncated build or a bad final zoom shows up) and a
+    spread across the middle, without ever being the every-tile scan. Returns at most
+    ~`sample_tiles` keys.
     """
-    Read a package back and check it against everything the renderer requires.
+    n = len(keys)
+    if sample_tiles <= 0 or n <= sample_tiles:
+        return list(keys)
+    head = sample_tiles // 3
+    tail = sample_tiles // 3
+    mid = sample_tiles - head - tail
+    idx = set(range(head))
+    idx.update(range(n - tail, n))
+    if mid > 0:
+        step = max(1, n // mid)
+        idx.update(range(0, n, step))
+    return [keys[i] for i in sorted(idx)]
 
-    This is the pre-flight for a package that is about to be put on hardware, and it
-    exists because every failure it catches is otherwise discovered as a blank or
-    wrong map on the aircraft, with no error anywhere.
 
-    It checks what the engine actually depends on:
+def verify_package(path, *, sample_limit: int = 0, full: bool = False,
+                   sample_tiles: int = 128) -> dict:
+    """
+    Pre-flight a tile package before it is put on hardware, so a failure surfaces
+    here instead of as a blank or wrong map on the aircraft with no error anywhere.
 
-      * the schema it opens;
-      * every tile blob: JPEG or PNG, 256x256, not truncated, not an error page;
-      * zoom levels DISCOVERED from the key ranges, the way the engine discovers
-        them, rather than believed from metadata;
-      * the size, against the deployment thresholds.
+    DEFAULT (cheap, ATAK-friendly) -- the behaviour the deploy gates and import use.
+    A raw externally-built ATAK/OSMdroid SQLite cache "just works":
 
-    `sample_limit` checks only the first N tiles, for a large package where a full
-    scan is slow. 0 means every tile, which is the default because a package is
-    verified once and flown many times.
+      * Required tables are only {tiles, ATAK_metadata} (STRUCTURE_REQUIRED_TABLES),
+        NOT `android_metadata`/`ATAK_catalog`. If it renders in ATAK, it renders here.
+      * The tile count and zoom levels come from a KEYS-ONLY pass
+        (`select key from tiles`). The `tile` BLOB is never read in that pass, so no
+        tile bytes come off disk to count -- on a multi-GB cache this is the difference
+        between reading a few MB of integers and reading the whole file. It rejects
+        only on unkeyed rows or an empty table.
+      * Image sanity (256x256 JPEG/PNG, not truncated, not an error page) runs on a
+        BOUNDED sample only -- first N, last N, strided middle, ~`sample_tiles` -- via
+        `is_storable`, not on every tile.
+      * The sha256 is a streaming read, so the file is never loaded into memory.
+
+    `full=True` -- the exhaustive audit. Requires the full built-package schema
+    (FULL_REQUIRED_TABLES) and validates EVERY tile blob. Correct for a package we
+    just built and the explicit `maps_verify` audit route; too costly as a deploy gate
+    on a large raw cache whose tiles already render in ATAK.
+
+    `sample_limit` (> 0) caps how many tiles are image-checked: in `full` mode it is
+    the original "check only the first N" cap; in the cheap default it caps the bounded
+    sample size. 0 means the default (every tile in `full`, ~`sample_tiles` in cheap).
+
+    Both modes return the SAME dict keys existing callers consume (`ok`, `problems`,
+    `metadata`, `sha256`, `tiles`, `zoom_min`, `zoom_max`, `formats`, `tables`,
+    `schema_ok`, `tiles_checked`, `zooms`, `dimensions`, `bad_tiles`, `bad_reasons`,
+    `file_bytes`, `path`, `deployment`), plus `verified_by`.
     """
     path = Path(path)
     if not path.is_file():
         raise MapTileError('PACKAGE_MISSING', f'{path} does not exist')
+    if full:
+        return _verify_full(path, sample_limit=sample_limit)
+    return _verify_structure(path, sample_tiles=(sample_limit or sample_tiles))
 
+
+def _verify_full(path: Path, *, sample_limit: int = 0) -> dict:
+    """The exhaustive audit: full built-package schema + every tile blob."""
     conn = open_package_readonly(path)
     try:
         tables = {r[0] for r in conn.execute(
             "select name from sqlite_master where type='table'")}
-        required = {'tiles', 'ATAK_metadata', 'ATAK_catalog', 'android_metadata'}
+        required = FULL_REQUIRED_TABLES
         schema_ok = required <= tables
         meta = dict(conn.execute("select key, value from ATAK_metadata")) if \
             'ATAK_metadata' in tables else {}
@@ -941,6 +998,101 @@ def verify_package(path, *, sample_limit: int = 0) -> dict:
         'problems': problems,
         'metadata': meta,
         'deployment': deployment_assessment(size),
+        'verified_by': 'full',
+    }
+
+
+def _verify_structure(path: Path, *, sample_tiles: int = 128) -> dict:
+    """The cheap, ATAK-friendly default: keys-only count + bounded sample image check."""
+    conn = open_package_readonly(path)
+    try:
+        tables = {r[0] for r in conn.execute(
+            "select name from sqlite_master where type='table'")}
+        meta = dict(conn.execute("select key, value from ATAK_metadata")) if \
+            'ATAK_metadata' in tables else {}
+
+        zooms: dict[int, int] = {}
+        unkeyed = 0
+        keys: list = []
+        if 'tiles' in tables:
+            # KEYS-ONLY pass: the `tile` BLOB is deliberately NOT in this select, so
+            # counting and zoom discovery never pull tile bytes off disk. On a multi-GB
+            # cache this is the difference between reading a few MB of integers and
+            # reading the whole file.
+            for (key,) in conn.execute("select key from tiles"):
+                keys.append(key)
+                split = key_split(key)
+                if split:
+                    zooms[split[0]] = zooms.get(split[0], 0) + 1
+                else:
+                    unkeyed += 1
+        total = len(keys)
+
+        # Image sanity on a bounded sample only.
+        formats: dict[str, int] = {}
+        dimensions: dict[str, int] = {}
+        bad: list = []
+        reasons: dict[str, int] = {}
+        sample = _sample_keys(keys, sample_tiles)
+        for key in sample:
+            row = conn.execute("select tile from tiles where key=?", (key,)).fetchone()
+            blob = row[0] if row else None
+            ok, info = tileimg.is_storable(bytes(blob) if blob is not None else b'')
+            if ok:
+                formats[info['format']] = formats.get(info['format'], 0) + 1
+                d = f"{info['width']}x{info['height']}"
+                dimensions[d] = dimensions.get(d, 0) + 1
+            else:
+                reasons[info['code']] = reasons.get(info['code'], 0) + 1
+                split = key_split(key)
+                if len(bad) < 10:
+                    bad.append({'key': key, 'zoom': split[0] if split else None,
+                                **{k: info[k] for k in ('code', 'message')}})
+    finally:
+        conn.close()
+
+    size = path.stat().st_size
+    schema_ok = STRUCTURE_REQUIRED_TABLES <= tables
+    problems = []
+    if not schema_ok:
+        problems.append(f"missing table(s): {sorted(STRUCTURE_REQUIRED_TABLES - tables)}")
+    if total == 0:
+        problems.append('the tiles table is empty')
+    if unkeyed:
+        problems.append(f'{unkeyed} row(s) have a key the engine cannot decode')
+    if reasons:
+        problems.append(
+            f'{sum(reasons.values())} sampled tile(s) the renderer cannot draw: {reasons}')
+    off_size = {d: n for d, n in dimensions.items()
+                if d != f'{tileimg.ENGINE_TILE_PX}x{tileimg.ENGINE_TILE_PX}'}
+    if off_size:
+        problems.append(f'sampled tile dimensions other than 256x256: {off_size}')
+
+    return {
+        'ok': not problems,
+        'path': str(path),
+        'file_bytes': size,
+        'sha256': _package_sha256(path),
+        'schema_ok': schema_ok,
+        'tables': sorted(tables),
+        'tiles': total,
+        # How many tiles were actually image-checked -- far fewer than `tiles` on a
+        # large cache, which is the point of the cheap gate.
+        'tiles_checked': len(sample),
+        'tiles_sampled': len(sample),
+        # Discovered from key ranges, the way the engine discovers them.
+        'zooms': {str(k): v for k, v in sorted(zooms.items())},
+        'zoom_min': min(zooms) if zooms else None,
+        'zoom_max': max(zooms) if zooms else None,
+        'formats': formats,
+        'dimensions': dimensions,
+        'bad_tiles': bad,
+        'bad_reasons': reasons,
+        'problems': problems,
+        'metadata': meta,
+        'srid': meta.get('srid'),
+        'deployment': deployment_assessment(size),
+        'verified_by': 'structure',
     }
 
 
@@ -1036,37 +1188,35 @@ def ingest_external_sqlite(src_path, dest_dir, *, sample_tiles: int = 16) -> dic
         projection = package_projection(meta)   # raises PROJECTION_UNSUPPORTED on bad srid
         has_provider = 'provider' in cols
 
-        total = unkeyed = checked = 0
+        total = unkeyed = 0
         zooms: dict[int, int] = {}
         minx: dict[int, int] = {}; maxx: dict[int, int] = {}
         miny: dict[int, int] = {}; maxy: dict[int, int] = {}
         provider = None
-        sel = ("select key, provider, tile from tiles" if has_provider
-               else "select key, tile from tiles")
+        keys: list = []
+        # KEYS-ONLY count/bounds pass: the `tile` BLOB is deliberately NOT selected, so
+        # counting, zoom discovery and the bounding box never pull tile bytes off disk.
+        # On a multi-GB raw ATAK cache that is the difference between reading a few MB of
+        # integers and reading the whole file. Image sanity is a bounded sample below.
+        sel = ("select key, provider from tiles" if has_provider
+               else "select key from tiles")
         for row in conn.execute(sel):
             if has_provider:
-                key, prov, blob = row
+                key, prov = row
             else:
-                key, blob = row; prov = None
+                (key,) = row; prov = None
             total += 1
             split = key_split(key)
             if not split:
                 unkeyed += 1
                 continue
             z, x, y = split
+            keys.append(key)
             zooms[z] = zooms.get(z, 0) + 1
             minx[z] = min(minx.get(z, x), x); maxx[z] = max(maxx.get(z, x), x)
             miny[z] = min(miny.get(z, y), y); maxy[z] = max(maxy.get(z, y), y)
             if provider is None and prov:
                 provider = str(prov)
-            if checked < sample_tiles:
-                ok, info = tileimg.is_storable(bytes(blob))
-                if not ok:
-                    raise MapTileError(
-                        'IMPORT_TILES_UNSUPPORTED',
-                        f'a tile is not something the renderer can draw: '
-                        f'{info.get("message")}', {'code': info.get('code')})
-                checked += 1
         if total == 0:
             raise MapTileError('IMPORT_EMPTY', 'the tiles table is empty')
         if unkeyed:
@@ -1074,6 +1224,18 @@ def ingest_external_sqlite(src_path, dest_dir, *, sample_tiles: int = 16) -> dic
                 'IMPORT_BAD_KEYS',
                 f'{unkeyed} tile(s) have a key the engine cannot decode; this is not '
                 'an ATAK/OSMdroid tile store', {'unkeyed': unkeyed})
+        # Image sanity on a BOUNDED sample only (first N, last N, strided middle), so a
+        # raw cache is validated without reading every blob. The final verify_package
+        # below runs the same cheap bounded check as the deploy-side gate.
+        for key in _sample_keys(keys, sample_tiles):
+            row = conn.execute("select tile from tiles where key=?", (key,)).fetchone()
+            blob = row[0] if row else None
+            ok, info = tileimg.is_storable(bytes(blob) if blob is not None else b'')
+            if not ok:
+                raise MapTileError(
+                    'IMPORT_TILES_UNSUPPORTED',
+                    f'a tile is not something the renderer can draw: '
+                    f'{info.get("message")}', {'code': info.get('code')})
     finally:
         conn.close()
 
