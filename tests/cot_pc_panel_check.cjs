@@ -31,6 +31,7 @@ renderMaps();
 assert.match(content.innerHTML,/CURSOR ON TARGET/);
 assert.match(content.innerHTML,/PC UDP port/);
 assert.match(content.innerHTML,/MAP PREVIEW[\s\S]*CURSOR ON TARGET/);
+assert.doesNotMatch(content.innerHTML,/WIDGET LAYOUT/);
 vm.runInContext(`
 cotState().doc={running:true,config:{joined:['fixture'],port:17001},players:[{},{}],counters:{}};
 `,context);

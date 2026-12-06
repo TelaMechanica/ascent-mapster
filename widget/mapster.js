@@ -12,9 +12,8 @@
  * (deploy, stored-map select, RC-zoom apply, receiver CoT) show the honest
  * RECEIVER_REQUIRED answer the host returns.
  *
- * The Widget Layout editor (geometry / display profiles) is NOT part of this
- * widget -- it is the Ascent Control host hand-off -- so that segmented tab shows
- * a hand-off notice rather than the editor.
+ * Widget geometry and display profiles are owned by the shared Widget Layout
+ * page in Ascent Control, independently of this widget.
  */
 'use strict';
 
@@ -1026,22 +1025,11 @@ function renderMaps(){
   if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
   if(m.error) out+=notice(humanError(m.error),'error');
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
-  out+=`<div class="toolbar"><div class="segmented segmented-3">`
+  out+=`<div class="toolbar"><div class="segmented">`
     +modeBtn('packages','MAP BUILDER')
-    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT'):'')
+    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP'):'')
     +`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
-  if(m.view==='layout'){
-    const parentOrigin=document.referrer.match(/^http:\/\/127[.]0[.]0[.]1:[0-9]{1,5}(?=\/|$)/)?.[0];
-    out+=notice('Set Mapster position and size under Widgets → Widget Layout.');
-    if(parent!==window&&parentOrigin){
-      out+='<button class="action" id="openMapGeometry">OPEN WIDGET LAYOUT</button>';
-    }
-    $('#content').innerHTML=out;
-    bindMapsView();
-    $('#openMapGeometry')?.addEventListener('click',()=>parent.postMessage('ascent:mapster:open-layout',parentOrigin));
-    return;
-  }
   out+=`<div class="split"><div>${mapsPickerPanel()}${cotPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
   out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
