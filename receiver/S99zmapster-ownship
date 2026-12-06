@@ -16,6 +16,6 @@ done
 [ -d "$own" ] && [ ! -L "$own" ] || exit 0
 [ -f "$own/ascent_ownship" ] && [ ! -L "$own/ascent_ownship" ] || exit 0
 [ -f "$own/supervisor.sh" ] && [ ! -L "$own/supervisor.sh" ] || exit 0
-[ "$(sha256sum "$own/ascent_ownship" | cut -d ' ' -f1)" = 3632cc8c361b53206dfff128693611a6afb5c496b542127a03577f072be4d8df ] || exit 1
+[ "$(sha256sum "$own/ascent_ownship" | cut -d ' ' -f1)" = e1a63893b6b5f6be6a3d784c76371c8072bf433086c7eab9753efec46b58edea ] || exit 1
 [ "$(sha256sum "$own/supervisor.sh" | cut -d ' ' -f1)" = 279f488f46f58a85b9d46345452d7369fcfbe197ae4ae53330272be1ae0da504 ] || exit 1
 sh "$own/supervisor.sh" </dev/null >/dev/null 2>&1 &
