@@ -8,9 +8,9 @@ payload=$1
 own=/usrdata/ascent/ownship
 boot=/etc/init.d/S99zmapster-ownship
 lock=/usrdata/ascent/.mapster-ownship-install.lock
-table='ascent_ownship|/usrdata/ascent/ownship/ascent_ownship|f8d281938ad8372da203f9fa97b1bd94f1685d6acca6752e2c421a35f7f28848
+table='ascent_ownship|/usrdata/ascent/ownship/ascent_ownship|7fe3ef77e51a8801389f10f6be890ef4b2065b2d2cbc149978d73bd391d86f9b
 supervisor.sh|/usrdata/ascent/ownship/supervisor.sh|279f488f46f58a85b9d46345452d7369fcfbe197ae4ae53330272be1ae0da504
-S99zmapster-ownship|/etc/init.d/S99zmapster-ownship|a0a7e7c29868b7e58750e7c8310d0555df5c8a395d01c6d5f7e7b8e8ae98ad1a'
+S99zmapster-ownship|/etc/init.d/S99zmapster-ownship|1949c7390853b5f8c2433be7914e9fb9ebf06e1f8e0a97a87dfc53809605a388'
 matches() {
     [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sha256sum "$1" | cut -d ' ' -f1)" = "$2" ]
 }
