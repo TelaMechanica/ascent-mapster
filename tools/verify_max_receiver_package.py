@@ -8,8 +8,8 @@ from ascent_core.widget_sdk import MAX_ARCHIVE_BYTES, verify_release_payload
 from build_max_receiver_package import SOURCES
 
 
-ARCHIVE_SHA256 = '1467b46004c83e306ef12845b36a836eced35eb32eea35cb3a7933b95613f1d4'
-MANIFEST_SHA256 = '2eff671083d5f2b34326f899fc7fad3b8051b93f00470b8dc0926bbb40244749'
+ARCHIVE_SHA256 = 'fea8f474538f8e309744f02386e61332fc127b29105d49b86daecf015e82352c'
+MANIFEST_SHA256 = '073a4a68a6bd6e28d835985103f58de74a4b7a500b33dbd7d51b171dee0ef369'
 FILE_DIGESTS = {f'payload/{Path(name).name}': digest for name, digest in SOURCES.items()}
 # The industrial runtime expects both bridge paths. File ownership for the
 # bridge, overlay and boot hooks remains shared across widget operations.

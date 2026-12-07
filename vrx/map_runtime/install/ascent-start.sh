@@ -127,15 +127,45 @@ fi
 
 # ---- our own processes: free to start, nothing depends on them -------------
 start_one() {
+    started_pid=
     name=$1; shift
     if [ ! -x "$BIN/$name" ]; then log "missing $name"; return 1; fi
     if pidof "$name" >/dev/null 2>&1; then log "$name already running"; return 0; fi
     "$BIN/$name" "$@" >> "$ROOT/var/$name.log" 2>&1 &
+    started_pid=$!
     log "started $name"
 }
 
+# The independent init hook can finish while this launcher is still starting.
+# Notify that same verified hook after our engine has executed. Its supervisor
+# owns duplicate prevention and the persistent unload marker remains authoritative.
+notify_ownship() {
+    hook=/etc/init.d/S99zmapster-ownship
+    [ -f "$hook" ] && [ ! -L "$hook" ] && [ -x "$hook" ] || return 0
+    if [ -n "$1" ]; then
+        # This deadline starts after fork, independently of time spent in boot
+        # before the renderer was launched. No wait is needed for an existing engine.
+        remaining=30
+        while [ "$(readlink "/proc/$1/exe" 2>/dev/null)" != "$BIN/ascent_map_engine" ]; do
+            [ -d "/proc/$1" ] && [ "$remaining" -gt 0 ] || return 1
+            [ ! -e "$STATE/mapster.unloaded" ] && [ ! -L "$STATE/mapster.unloaded" ] || return 0
+            remaining=$((remaining - 1))
+            sleep 1
+        done
+    fi
+    [ ! -e "$STATE/mapster.unloaded" ] && [ ! -L "$STATE/mapster.unloaded" ] || return 0
+    [ -f "$hook" ] && [ ! -L "$hook" ] && [ -x "$hook" ] || return 1
+    digest=$(sha256sum "$hook") || return 1
+    [ "${digest%% *}" = 1949c7390853b5f8c2433be7914e9fb9ebf06e1f8e0a97a87dfc53809605a388 ] || return 1
+    sh "$hook" start
+}
+
 start_one ascent_runtime_bridge -f
-if [ ! -f "$STATE/mapster.unloaded" ]; then start_one ascent_map_engine; fi
+if [ ! -e "$STATE/mapster.unloaded" ] && [ ! -L "$STATE/mapster.unloaded" ]; then
+    if start_one ascent_map_engine; then
+        ( notify_ownship "$started_pid" || log "Ownship startup handoff unavailable" ) </dev/null >> "$LOG" 2>&1 &
+    fi
+fi
 start_one ascent_picker_overlay
 
 # ---- the overlay, which needs the display process restarted ----------------
