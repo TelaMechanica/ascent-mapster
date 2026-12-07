@@ -72,7 +72,7 @@ def test_unload_removes_the_approved_engine_and_map_state(tmp_path, monkeypatch,
     if condition == 'unapproved':
         assert initial['error'] == 'MAPSTER_OWNERSHIP_UNVERIFIED'
     else:
-        assert initial == {'ok': True, 'installed_version': '1.2.2', 'files_present': True}
+        assert initial == {'ok': True, 'installed_version': '1.2.3', 'files_present': True}
     assert not marker.exists()
     result = lifecycle.unload(session)
     assert bridge.exists()

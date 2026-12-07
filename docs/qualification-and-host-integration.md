@@ -256,3 +256,16 @@ Build the stock launcher restore worker with
 The companion stock activation worker accepts an existing enable file when
 the verified supervisor lock and lease are absent. This lets the adapter
 start the runtime after a reboot with the vendor launchers restored.
+
+## MAX WF 19.2.17 receiver recovery
+
+Receiver package 1.2.3 updates the MAX map engine and launcher on a receiver with an existing managed installation. The upgrade checks the original files against their recorded digests, preserves a rollback copy and verifies the replacement manifest. The launcher starts an already-installed, enabled Ownship service when the map engine is ready. The optional service is supplied separately.
+
+To reproduce the archive on a host with the reviewed inputs, run the following commands from the repository root. The build tool lists each required input path and SHA-256 value. Supply the public desktop SDK checkout on the Python import path for verification.
+
+```sh
+python3 tools/build_max_receiver_package.py /path/to/reviewed-inputs /tmp/mapster-max-1.2.3.zip
+PYTHONPATH=/path/to/ascent-control python3 tools/verify_max_receiver_package.py /tmp/mapster-max-1.2.3.zip
+```
+
+The receiver qualification archive has SHA-256 `fea8f474538f8e309744f02386e61332fc127b29105d49b86daecf015e82352c`. An operator confirmed map display and RC operation on one MAX WF running 19.2.17. Other models, other firmware and Wi-Fi delivery latency need separate measurements.
