@@ -65,6 +65,7 @@ a { color: var(--steel); }
 .head-toggle select { background:var(--carbon); color:var(--text); border:1px solid var(--line2); padding:4px 6px; }
 
 main#content { display:block; max-width:1180px; margin:0 auto; padding:clamp(12px,3vw,20px); }
+:root[data-embedded="true"] main#content { max-width:none; margin:0; padding:0 12px 12px; }
 .page-head-visible { margin:0 0 14px; font:850 16px var(--display); letter-spacing:.09em; color:var(--text); }
 h3 { margin:18px 0 8px; font:800 11px var(--mono); letter-spacing:.08em; color:var(--muted); }
 p { color:var(--muted); }

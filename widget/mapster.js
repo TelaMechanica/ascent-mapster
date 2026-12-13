@@ -1195,6 +1195,24 @@ async function pollStatus(){
 }
 
 function boot(){
+  const origin=document.referrer?.match(/^http:\/\/127[.]0[.]0[.]1:[0-9]{1,5}(?=\/|$)/)?.[0];
+  if(origin && window.parent!==window){
+    document.documentElement.dataset.embedded='true';
+    window.addEventListener('message',event=>{
+      if(event.source!==window.parent || event.origin!==origin)return;
+      const context=event.data;
+      if(context?.type!=='ascent:widget:presentation'||!['day','night'].includes(context.theme)||
+          typeof context.advanced!=='boolean')return;
+      const mode=context.theme==='day'?'light':'dark';
+      document.documentElement.dataset.theme=mode;
+      $('#view-theme').value=mode;
+      const advanced=$('#advanced');
+      if(advanced.checked!==context.advanced){
+        advanced.checked=context.advanced;
+        render();
+      }
+    });
+  }
   const theme=$('#view-theme');
   if(theme) theme.addEventListener('change',()=>{ document.documentElement.dataset.theme=theme.value; });
   $('#advanced')?.addEventListener('change',()=>render());
