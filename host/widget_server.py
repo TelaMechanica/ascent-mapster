@@ -29,7 +29,7 @@ import caddx_mgrs  # noqa: E402
 import caddx_rc_actions as rcact  # noqa: E402
 
 WIDGET_ID = 'mapster'
-WIDGET_VERSION = '0.1.0'
+WIDGET_VERSION = '1.2.3'
 ASSET_ROOT = Path(__file__).resolve().parents[1] / 'widget'
 MAX_HTTP_BODY = 256 * 1024
 
@@ -89,6 +89,7 @@ POST_HANDLERS = {
     '/api/maps/deploy/server/start': ms.map_server_start,
     '/api/maps/deploy/server/stop': lambda b: ms.map_server_stop(),
     '/api/maps/import': ms.maps_import,
+    '/api/maps/import-legacy': ms.maps_import_legacy,
     '/api/maps/import/browse': ms.maps_import_browse,
     '/api/maps/import-overlay': ms.maps_import_overlay,
     '/api/maps/grg/preview': ms.maps_grg_preview,

@@ -34,6 +34,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import threading
 import time
@@ -41,6 +42,7 @@ import http.server
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlparse
 
 import caddx_map_tiles as maptiles
@@ -1188,6 +1190,78 @@ def maps_import(body: dict | None = None) -> dict:
     return {"ok": True, "imported": result, "packages": maps_packages()}
 
 
+def _legacy_maps_root():
+    raw = os.environ.get('ASCENT_MAPSTER_LEGACY_ROOT')
+    if not raw:
+        return None
+    path = Path(raw)
+    return path if path.is_absolute() and path.is_dir() and path.resolve() != maps_dir().resolve() else None
+
+
+def _legacy_regular(path):
+    try:
+        info = path.lstat()
+        return stat.S_ISREG(info.st_mode) and not (
+            getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    except OSError:
+        return False
+
+
+def _copy_legacy_file(source, destination, *, sqlite=False):
+    if not _legacy_regular(source):
+        return 'skipped'
+    try:
+        destination.lstat()
+        return 'skipped'
+    except FileNotFoundError:
+        pass
+    temporary = None
+    try:
+        with source.open('rb') as original:
+            before = os.fstat(original.fileno())
+            if before != source.lstat() or not _legacy_regular(source):
+                return 'skipped'
+            if sqlite:
+                if original.read(16) != b'SQLite format 3\x00':
+                    return 'failed'
+                original.seek(0)
+            with NamedTemporaryFile(dir=destination.parent, prefix='.legacy-map-', delete=False) as output:
+                temporary = Path(output.name)
+                shutil.copyfileobj(original, output, length=1024 * 1024)
+            after = os.fstat(original.fileno())
+            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                return 'failed'
+        # Atomic no-replace publish keeps an existing map safe even if another job
+        # created it while this copy was in progress.
+        os.link(temporary, destination)
+    except FileExistsError:
+        return 'skipped'
+    except OSError:
+        return 'failed'
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return 'copied'
+
+
+def maps_import_legacy(body):
+    """Copy Industrial's local map library to this widget without touching originals."""
+    source = _legacy_maps_root()
+    if body != {} or source is None:
+        raise maptiles.MapTileError('LEGACY_MAP_LIBRARY_UNAVAILABLE', 'The Industrial map folder is unavailable.')
+    destination = maps_dir()
+    results = {'copied': 0, 'skipped': 0, 'failed': 0, 'metadata_failed': 0}
+    for path in sorted(source.glob('*.sqlite')):
+        result = _copy_legacy_file(path, destination / path.name, sqlite=True)
+        results[result] += 1
+        manifest = path.with_suffix('.manifest.json')
+        if result == 'copied' and _legacy_regular(manifest):
+            outcome = _copy_legacy_file(manifest, destination / manifest.name)
+            if outcome == 'failed':
+                results['metadata_failed'] += 1
+    return {'ok': True, **results}
+
+
 def maps_grg_preview(body: dict | None = None) -> dict:
     source = str((body or {}).get("path") or "")
     layers = caddx_map_composite.read_grg(source)
@@ -1409,6 +1483,7 @@ def maps_document(*, host_only=False) -> dict:
         "sources": _optional("map sources", maps_sources),
         "packages": pkgs, "packages_error": pkgs_error, "packages_bytes": total,
         "overlays": _optional("map overlays", maps_overlays),
+        "legacy_maps_available": _legacy_maps_root() is not None,
         "default_budget_mb": MAPS_DEFAULT_BUDGET_MB,
         "max_side_km": maptiles.MAX_SIDE_KM, "warn_side_km": maptiles.WARN_SIDE_KM,
         "build": _optional("build state", MAP_BUILD.state),
@@ -1606,9 +1681,12 @@ def maps_delete(body: dict) -> dict:
     if body.get("confirm") is not True:
         raise maptiles.MapTileError("CONFIRM_REQUIRED", "the request must set confirm=true")
     wanted = body.get("names")
+    if "names" in body and (not isinstance(wanted, list) or not wanted or
+                            any(not isinstance(name, str) or not name for name in wanted)):
+        raise maptiles.MapTileError("MAP_NAMES_REQUIRED", "Select at least one local map.")
     removed, failed, freed = [], [], 0
     for pkg in maps_packages():
-        if wanted and pkg["name"] not in wanted:
+        if wanted is not None and pkg["name"] not in wanted:
             continue
         for path in (Path(pkg["path"]), Path(pkg["path"]).with_suffix(".manifest.json")):
             if not path.exists():
@@ -1621,7 +1699,7 @@ def maps_delete(body: dict) -> dict:
             except OSError as e:
                 failed.append({"file": path.name,
                                "reason": sanitize_error(f"{type(e).__name__}: {e.strerror or e}")})
-    return {"ok": not failed, "removed": removed, "failed": failed,
+    return {"ok": not failed, "message": "Some local map files could not be removed." if failed else "", "removed": removed, "failed": failed,
             "freed_bytes": freed, "state": maps_document(host_only=True)}
 
 

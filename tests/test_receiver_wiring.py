@@ -272,3 +272,50 @@ def test_browse_fallback_off_windows():
     assert out["ok"] is False and out["error"] == "BROWSE_UNAVAILABLE"
     out2 = ms.maps_import_overlay_browse()
     assert out2["error"] == "BROWSE_UNAVAILABLE"
+
+
+def test_import_industrial_maps_preserves_originals_and_existing_names(tmp_path, monkeypatch):
+    legacy = tmp_path / 'maps'
+    destination = tmp_path / 'widget-maps'
+    legacy.mkdir()
+    destination.mkdir()
+    monkeypatch.setenv('ASCENT_MAPSTER_LEGACY_ROOT', str(legacy))
+    monkeypatch.setattr(ms, 'maps_dir', lambda: destination)
+    imported = legacy / 'copy.sqlite'
+    _build_package(imported)
+    (legacy / 'copy.manifest.json').write_text('{"source":{"name":"Industrial"}}')
+    _build_package(legacy / 'keep.sqlite')
+    (destination / 'keep.sqlite').write_bytes(b'existing')
+    (legacy / 'bad.sqlite').write_bytes(b'not SQLite')
+    original = imported.read_bytes()
+    assert ms.maps_import_legacy({}) == {
+        'ok': True, 'copied': 1, 'skipped': 1, 'failed': 1, 'metadata_failed': 0}
+    assert imported.read_bytes() == original
+    assert (destination / 'copy.sqlite').read_bytes() == original
+    assert (destination / 'copy.manifest.json').read_bytes() == (legacy / 'copy.manifest.json').read_bytes()
+    assert (destination / 'keep.sqlite').read_bytes() == b'existing'
+    assert not (destination / 'bad.sqlite').exists()
+    assert not list(destination.glob('.legacy-map-*'))
+    assert ms.maps_import_legacy({})['copied'] == 0
+    with pytest.raises(tiles.MapTileError):
+        ms.maps_import_legacy({'path': str(destination)})
+
+
+def test_delete_local_map_keeps_other_packages(tmp_path, monkeypatch):
+    monkeypatch.setattr(ms, 'maps_dir', lambda: tmp_path)
+    monkeypatch.setattr(ms, 'maps_document', lambda *, host_only: {})
+    selected = tmp_path / 'selected.sqlite'
+    metadata = tmp_path / 'selected.manifest.json'
+    other = tmp_path / 'other.sqlite'
+    selected.write_bytes(b'map')
+    metadata.write_text('{}')
+    other.write_bytes(b'other map')
+    for invalid in ([], None, 'selected'):
+        with pytest.raises(tiles.MapTileError):
+            ms.maps_delete({'confirm': True, 'names': invalid})
+        assert selected.exists() and other.exists()
+    result = ms.maps_delete({'confirm': True, 'names': ['selected']})
+    assert result['ok']
+    assert result['removed'] == [selected.name, metadata.name]
+    assert not selected.exists() and not metadata.exists()
+    assert other.read_bytes() == b'other map'

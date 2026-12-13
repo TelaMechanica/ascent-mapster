@@ -32,7 +32,20 @@ import widget_server  # noqa: E402
 
 def test_identity_is_standalone_mapster():
     assert widget_server.WIDGET_ID == "mapster"
-    assert widget_server.WIDGET_VERSION == "0.1.0"
+    assert widget_server.WIDGET_VERSION == "1.2.3"
+
+
+def test_desktop_sdk_and_receiver_have_one_release(tmp_path):
+    from zipfile import ZipFile
+    import subprocess
+
+    root = HOST.parent
+    sdk = tmp_path / "preview.zip"
+    subprocess.run([sys.executable, str(root / "tools/build_sdk_preview.py"), str(sdk)], check=True)
+    with ZipFile(sdk) as archive:
+        version = json.loads(archive.read("widget.json"))["version"]
+    lifecycle = json.loads((root / "release/max-lifecycle.json").read_text())
+    assert version == lifecycle["version"] == widget_server.WIDGET_VERSION
 
 
 def test_route_table_declares_the_map_surface():
@@ -101,7 +114,7 @@ def test_status_reports_identity(server):
     status, raw = _get(server, "/status")
     assert status == 200
     doc = json.loads(raw)
-    assert doc["id"] == "mapster" and doc["version"] == "0.1.0"
+    assert doc["id"] == "mapster" and doc["version"] == "1.2.3"
 
 
 def test_index_and_widget_assets_served(server):

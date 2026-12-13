@@ -27,6 +27,7 @@ const translateMarkup = h => h;
 const safeErr = v => { const x=String(v??'').replace(/[A-Z]:\\[^:\r\n]+/gi,'<local-path>').replace(/\\\\[^:\r\n]+/g,'<network-path>'); if(/failed to fetch/i.test(x)) return 'LOCAL RUNTIME REQUEST FAILED'; return x.slice(0,240); };
 
 const ERROR_SENTENCES = {
+  LEGACY_MAP_LIBRARY_UNAVAILABLE: 'The older Ascent Control map library is unavailable.',
   RECEIVER_REQUIRED: 'A connected Ascent receiver is required. The map builder runs on this PC; deploying to a receiver is done by the Ascent Control host.',
   BROWSE_UNAVAILABLE: 'A native file chooser is not available here. Type the path to the file instead.',
   NO_HOST_POSITION: 'The standalone widget has no aircraft position to forward.',
@@ -113,6 +114,19 @@ function mapsState(){
           zmin:12,zmax:16,budget:16384,name:''}};
   return state.maps;
 }
+function receiverAction(name){
+  const document = mapsState().receiverDocument;
+  if (!document) return false;
+  const contract = document?.runtime_capabilities;
+  if (contract) {
+    const session = contract.receiver_session;
+    return contract.schema === 'ascent.widget.runtime-capabilities.v1' &&
+      !!session?.receiver_id && !!session.boot_id &&
+      contract.operations?.['mapster.' + name]?.available === true;
+  }
+  const actions = document?.embedded_receiver_actions;
+  return !Array.isArray(actions)||actions.includes(name);
+}
 function mapsBuildState(){ const m=mapsState(); return m.buildObservation||m.doc?.build; }
 function cotState(){ state.cot=state.cot||{doc:null,ifaces:null,error:null,iface:'',markers:null}; return state.cot; }
 function deployState(){
@@ -124,6 +138,7 @@ function deployState(){
 async function reloadMaps(){
   const m=mapsState();
   const hostOnly=m.view==='packages',request={};m.documentRequest=request;
+  m.receiverDocument=null;
   try{
     const doc=await fetchJson(hostOnly?'/api/maps?host_only=1':'/api/maps',true,10000);
     if(m.documentRequest!==request)return;
@@ -133,6 +148,7 @@ async function reloadMaps(){
       m.view='packages';
       return reloadMaps();
     }
+    if(!hostOnly)m.receiverDocument=doc;
     if(!m.buildObservation||!m.buildObservation.running)m.buildObservation=doc.build;
     queueMapBuildPoll();
     if(!hostOnly){ const c=cotState(); c.receiver=doc.vrx?.cot??null; c.receiverReadAt=Date.now(); }
@@ -424,10 +440,10 @@ function mapsPickerPanel(){
     +`<input id="mapGoText" class="text-input" placeholder="MGRS or lat, lon" value="${esc(m.goText||'')}">`
     +`<button class="secondary" id="mapGoTo">GO</button>`
     +`<button class="secondary" id="mapUseCentre">USE MAP CENTRE</button>`
-    +(hostOnly?'':`<button class="secondary" id="mapUseAircraft"${air?.available?'':' disabled'}>AIRCRAFT</button>`
+    +(hostOnly||!receiverAction('aircraft')?'':`<button class="secondary" id="mapUseAircraft"${air?.available?'':' disabled'}>AIRCRAFT</button>`
     +`<button class="secondary" id="mapFeedToggle">${m.doc?.engine_feed?.running?'STOP FEEDING GOGGLES':'FEED GOGGLES MAP'}</button>`)
     +`<span class="muted" id="mapPickState"></span></div>`;
-  if(!hostOnly){
+  if(!hostOnly&&receiverAction('aircraft')){
     body+=`<div class="kv"><span>Aircraft</span><span>${aircraftReadout(air)}</span></div>`;
     if(air?.advice && air.advice.quality!=='good' && air.advice.message)
       body+= air.advice.quality==='none' ? notice(air.advice.message,'warn') : notice(air.advice.message);
@@ -588,28 +604,49 @@ function mapsBuildPanel(){
 
 function mapsLibraryPanel(){
   const m=mapsState(); const d=m.doc||{}; const pkgs=d.packages||[]; const ovs=d.overlays||[];
-  let body=kv('Directory',d.directory||'—')+kv('Tile sources',pkgs.length)+kv('Overlays',ovs.length)
-    +kv('Total on this PC',`${((d.packages_bytes||0)/1048576).toFixed(1)} MB`,false);
-  body+=notice('Load ONE tile source (the base map), then load or unload OVERLAYS on top of it. Tile sources are .sqlite map packages; overlays are KMZ/KML.');
+  let body=kv('Total on this PC',`${((d.packages_bytes||0)/1048576).toFixed(1)} MB`,false);
+  if(advancedOn()){
+    body+=kv('Directory',d.directory||'—')+kv('Overlays',ovs.length);
+    if(d.device?.note)body+=notice(d.device.note);
+  }
   body+=`<h3>TILE SOURCES</h3>`;
   body+=pkgs.length
-    ? `<table><thead><tr><th>NAME</th><th>KIND</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th></tr></thead><tbody>`
-      +pkgs.map(p=>`<tr><td class="row-name">${esc(p.name)}</td><td>${valText(val('TILE SOURCE','muted'))}</td>`
+    ? `<table><thead><tr><th>NAME</th><th>SOURCE</th><th>ZOOM</th><th>TILES</th><th>SIZE</th><th></th></tr></thead><tbody>`
+      +pkgs.map(p=>`<tr><td class="row-name">${esc(p.name)}</td>`
         +`<td>${esc(p.source||'—')}${p.imported?' <span class="muted">· imported</span>':''}</td>`
         +`<td><code>${p.zoom_min!=null?`z${p.zoom_min}–z${p.zoom_max}`:'—'}</code></td>`
-        +`<td>${p.tiles??'—'}</td><td>${(p.bytes/1048576).toFixed(2)} MB</td></tr>`).join('')
+        +`<td>${p.tiles??'—'}</td><td>${(p.bytes/1048576).toFixed(2)} MB</td>`
+        +`<td><button class="secondary" data-map-delete="${esc(p.name)}" aria-label="Delete ${esc(p.name)} from this PC"${m.deleteBusy?' disabled':''}>DELETE…</button></td></tr>`).join('')
       +`</tbody></table>`
     : '<div class="empty">NO TILE SOURCES YET</div>';
-  body+=notice(`The total above is MEASURED — it is what these files occupy on this PC. ${d.device?.note||''}`,'warn');
+  if(m.deleteSelection){
+    const names=m.deleteSelection;
+    const target=names.length===1?`“${esc(names[0])}”`:`${names.length} maps`;
+    body+=`<div class="toolbar" role="group" aria-label="Confirm map deletion">
+      <span>Delete ${target} from this PC?</span>
+      <button class="secondary" id="mapDeleteConfirm">DELETE</button>
+      <button class="secondary" id="mapDeleteCancel">CANCEL</button></div>`;
+  }
+  if(m.deleteError)body+=notice(humanError(m.deleteError),'error');
   body+=`<div class="toolbar">`
-    +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="path to a .sqlite tile store" value="${esc(m.importPath||'')}">`
+    +`<input class="text-input" id="mapImportPath" spellcheck="false" autocomplete="off" placeholder="Map file (.sqlite)" value="${esc(m.importPath||'')}">`
     +`<button class="secondary" id="mapImportBrowse">BROWSE…</button>`
     +`<button class="action" id="mapImport"${m.importBusy?' disabled':''}>${m.importBusy?'IMPORTING…':'IMPORT MAP'}</button></div>`;
-  body+=notice('Import a map built elsewhere, or a native ATAK/OSMdroid cached map (.sqlite). The file is validated and copied into the library; the original is left untouched.');
+  body+=notice('Choose a .sqlite map file, including an ATAK cache. Mapster copies it into the library.');
   if(m.importError) body+=notice(humanError(m.importError.message||m.importError),'error');
   if(m.importResult) body+=notice(`Imported “${esc(m.importResult.source?.name||m.importResult.path||'map')}” — ${m.importResult.tiles_stored} tiles, z${m.importResult.zoom_min}–z${m.importResult.zoom_max}.`,'');
+  if(advancedOn() && d.legacy_maps_available){
+    body+=`<div class="toolbar"><button class="secondary" id="mapImportLegacy"${m.legacyImportBusy?' disabled':''}>
+      ${m.legacyImportBusy?'IMPORTING…':'IMPORT LEGACY MAPS'}</button></div>`;
+    body+=notice('Copies maps from the old library on this PC. Existing filenames are skipped.');
+    if(m.legacyImportResult){
+      const {copied,skipped,failed,metadata_failed}=m.legacyImportResult;
+      body+=notice(`Imported ${copied} maps. Skipped ${skipped} existing or unsupported files. ${failed} maps and ${metadata_failed} metadata files could not be copied.`,failed||metadata_failed?'warn':'');
+    }
+    if(m.legacyImportError)body+=notice(humanError(m.legacyImportError),'error');
+  }
   body+=`<h3>ADD A GRG TO AN EXISTING MAP</h3>`;
-  body+=notice('Bake the GRG into a basemap copy. Originals stay unchanged; no redownload. Rebuild to remove the GRG.');
+  body+=notice('Create a new map with a raster KMZ or KML overlay.');
   body+=`<div class="toolbar map-file-actions">`
     +`<input class="text-input" id="mapOverlayPath" placeholder="Path to a raster .kmz or .kml GRG" value="${esc(m.overlayPath||'')}"${m.overlayBusy?' disabled':''}>`
     +`<button class="secondary" id="mapOverlayBrowse"${m.overlayBusy?' disabled':''}>BROWSE…</button>`
@@ -618,7 +655,7 @@ function mapsLibraryPanel(){
     +`<label>Base map <select id="mapGrgBase">${pkgs.map(p=>`<option value="${esc(p.name)}"${m.grgBase===p.name?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`
     +`<label>New map name <input id="mapGrgName" value="${esc(m.grgName||'')}" placeholder="Basemap_with_GRG"></label>`
     +`<button class="action" id="mapGrgFlatten"${!pkgs.length||m.overlayBusy||mapsBuildState()?.running?' disabled':''}>CREATE COMPOSITE MAP</button></div>`;
-  body+=notice('Raster GRGs only; existing tiles/zooms. Vector/linked KML and date-line crossings are unsupported.');
+  if(advancedOn())body+=notice('Uses existing tiles and zoom levels. Vector or linked KML and overlays crossing the date line are unsupported.');
   if(m.grgPreview){
     const b=m.grgPreview.bounds;
     body+=kv('GRG bounds',`${b.south.toFixed(6)}, ${b.west.toFixed(6)} → ${b.north.toFixed(6)}, ${b.east.toFixed(6)}`,false);
@@ -628,7 +665,7 @@ function mapsLibraryPanel(){
   if(ovs.length)body+=`<details><summary>PREVIOUSLY IMPORTED OVERLAY RECORDS</summary>`
     +notice('Old records are not maps. Select the source KMZ/KML above.')
     +ovs.map(o=>kv(o.name,'Import record only',false)).join('')+'</details>';
-  if(pkgs.length) body+=`<div class="toolbar"><button class="secondary" id="mapClearLocal">CLEAR LOCAL PACKAGES…</button></div>`;
+  if(advancedOn() && pkgs.length)body+=`<div class="toolbar"><button class="secondary" id="mapClearLocal"${m.deleteBusy?' disabled':''}>CLEAR LOCAL PACKAGES…</button></div>`;
   return panel('PACKAGE LIBRARY',body);
 }
 
@@ -682,20 +719,20 @@ function mapsDeployPanel(){
   const rt=state.vrxRuntime;
   body+=notice('Deploy a built dataset to the configured receiver over its runtime bridge. Installing the Mapster engine software on a receiver is the Ascent Control host (Widget Manager); this sends map datasets to a receiver that already has it.','warn');
   body+=`<div class="toolbar">`
-    +`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`
-    +`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`
+    +(receiverAction('deploy')?`<button class="action" id="depGo"${busy||!dp.name?' disabled':''}>${busy?'LOADING…':'LOAD MAP DATASET'}</button>`:'')
+    +(receiverAction('clear-cache')?`<button class="secondary" id="depRemove"${busy?' disabled':''}>CLEAR VRX MAP CACHE</button>`:'')
     // (c) explicit VRX map-status read, and (b) clear dropped CoT points.
-    +`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`
-    +`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>`
-    +`<button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`
-    +`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`
-    +`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`
+    +(receiverAction('status')?`<button class="secondary" id="depCheck"${busy?' disabled':''}>CHECK VRX</button>`:'')
+    +(receiverAction('visibility')?`<button class="secondary" data-map-overlay="show"${busy||dp.overlayBusy?' disabled':''}>SHOW MAP NOW</button>
+    <button class="secondary" data-map-overlay="hide"${busy||dp.overlayBusy?' disabled':''}>HIDE MAP</button>`:'')
+    +(receiverAction('clear-cot')?`<button class="secondary" id="depClearCot"${busy?' disabled':''}>CLEAR DROPPED POINTS</button>`:'')
+    +(receiverAction('manual-plan')?`<button class="secondary" id="depManual"${busy?' disabled':''}>MANUAL STEPS…</button>`:'')
     +`</div>`;
   if(dp.clearResult) body+=notice(dp.clearResult,'');
   if(dp.showOverlayResult) body+=notice(dp.showOverlayResult,'');
   if(dp.cotResult) body+=notice(dp.cotResult,dp.cotResultCls||'');
   body+=kv('Mapster on VRX', v?.widget_active?val('ON SCREEN','good')
-      :(!v?.connected?val('NOT CONNECTED','muted')
+      :(!v?.connected?val(rt?.connected?'NOT READ':'NOT CONNECTED','muted')
         :v?.map_file_missing?val('MAP FILE MISSING — PRESS LOAD MAP DATASET TO SEND IT AGAIN','bad')
         :v?.overlay_attached===true?val('OVERLAY ATTACHED','good')
         :v?.overlay?.live===false?val('OVERLAY STATUS UNAVAILABLE','warnc')
@@ -713,8 +750,8 @@ function mapsDeployPanel(){
   if(rt?.reason) body+=notice(rt.reason);
   else if(rt?.probe&&!rt.probe.reachable&&rt.probe.message) body+=notice(humanError(rt.probe.message),'warn');
   body+=`<div class="toolbar">`
-    +`<button class="secondary" id="rtConnect"${state.vrxRuntimeBusy?' disabled':''}>CONNECT RUNTIME</button>`
-    +`<button class="secondary" id="rtDisconnect"${!linked||state.vrxRuntimeBusy?' disabled':''}>DISCONNECT</button>`
+    +(receiverAction('connect')?`<button class="secondary" id="rtConnect"${state.vrxRuntimeBusy?' disabled':''}>CONNECT RUNTIME</button>`:'')
+    +(receiverAction('connect')?`<button class="secondary" id="rtDisconnect"${!linked||state.vrxRuntimeBusy?' disabled':''}>DISCONNECT</button>`:'')
     +`<button class="secondary" id="rtProbe"${state.vrxRuntimeBusy?' disabled':''}>PROBE</button>`
     +`</div>`;
   if(state.vrxRuntimeError) body+=notice(humanError(state.vrxRuntimeError),'error');
@@ -746,6 +783,7 @@ function bindDeploy(){
   if(sel) sel.onchange=()=>{ dp.name=sel.value; dp.job=null; dp.manual=null; dp.clearResult=null; render(); };
   const go=$('#depGo');
   if(go) go.onclick=async()=>{
+    if(!receiverAction('deploy'))return;
     if(!dp.name){ dp.error='Choose a package first.'; render(); return; }
     dp.error=null;
     try{ dp.job=await post('/api/maps/deploy',{name:dp.name}); render(); pollDeploy(); }
@@ -761,7 +799,7 @@ function bindDeploy(){
   });
   document.querySelectorAll('[data-map-overlay]').forEach(button=>button.addEventListener('click',async()=>{
     const action=button.dataset.mapOverlay;
-    if(dp.overlayBusy)return;
+    if(dp.overlayBusy||!receiverAction('visibility'))return;
     dp.overlayBusy=true; dp.error=null; dp.showOverlayResult=null; render();
     try{
       const result=await post(`/api/maps/${action}-overlay`,{});
@@ -772,6 +810,7 @@ function bindDeploy(){
   }));
   // (c) CHECK VRX -- explicit map-status read (connects on demand, then reports).
   $('#depCheck')?.addEventListener('click',async()=>{
+    if(!receiverAction('status'))return;
     dp.error=null;
     try{ await post('/api/maps/vrx-status',{}); }catch(e){ dp.error=e; }
     await reloadMaps(); await reloadVrxRuntime(); render();
@@ -1019,35 +1058,30 @@ function renderMaps(){
     return;
   }
   if(!m.doc){ out+=notice('LOADING…'); $('#content').innerHTML=out; reloadMaps().then(render); return; }
-  if(m.error) out+=notice(humanError(m.error),'error');
+  if(m.error) out+=notice(humanError(m.error),'error')
+    +'<div class="toolbar"><button class="secondary" id="mapRetry">RETRY</button></div>';
   const modeBtn=(id,label)=>`<button class="${m.view===id?'active':''}" data-mapsview="${id}">${esc(label)}</button>`;
-  out+=`<div class="toolbar"><div class="segmented segmented-3">`
+  out+=`<div class="toolbar"><div class="segmented">`
     +modeBtn('packages','MAP BUILDER')
-    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP')+modeBtn('layout','WIDGET LAYOUT'):'')
+    +(m.doc.receiver_bound?modeBtn('receiver','RECEIVER MAP'):'')
     +`</div></div>`;
   if(hostOnly)out+=kv('Map builder','Runs on this PC without a receiver. New tile downloads require internet.',false);
-  if(m.view==='layout'){
-    const parentOrigin=document.referrer.match(/^http:\/\/127[.]0[.]0[.]1:[0-9]{1,5}(?=\/|$)/)?.[0];
-    out+=notice('Set Mapster position and size under Widgets → Widget Layout.');
-    if(parent!==window&&parentOrigin){
-      out+='<button class="action" id="openMapGeometry">OPEN WIDGET LAYOUT</button>';
-    }
-    $('#content').innerHTML=out;
-    bindMapsView();
-    $('#openMapGeometry')?.addEventListener('click',()=>parent.postMessage('ascent:mapster:open-layout',parentOrigin));
-    return;
-  }
   out+=`<div class="split"><div>${mapsPickerPanel()}</div><div>${mapsFormPanel()}</div></div>`;
   out+=mapsEstimatePanel();
   out+=`<section id="mapBuildProgress" aria-live="polite">${mapsBuildPanel()}</section>`;
-  if(!hostOnly){ out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`; out+=mapsDeployPanel(); out+=rcZoomPanel(); }
+  if(!hostOnly){
+    if(receiverAction('storage'))out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`;
+    out+=mapsDeployPanel();
+    if(receiverAction('rc-zoom'))out+=rcZoomPanel();
+  }
   out+=mapsLibraryPanel();
-  if(!hostOnly)out+=cotPanel();
+  if(!hostOnly&&receiverAction('cot'))out+=cotPanel();
   $('#content').innerHTML=out;
+  $('#mapRetry')?.addEventListener('click',()=>reloadMaps().then(render));
   bindMapsView();
   bindMaps();
   if(!hostOnly){ bindDeploy(); bindRcZoom(); }
-  if(!hostOnly&&!state.rcZoom && !state.rcZoomLoading){
+  if(!hostOnly&&receiverAction('rc-zoom')&&!state.rcZoom && !state.rcZoomLoading){
     state.rcZoomLoading=true;
     reloadRcZoom().then(render).finally(()=>{state.rcZoomLoading=false;});
   }
@@ -1067,7 +1101,7 @@ function bindMaps(){
   const m=mapsState(); const f=m.form;
   if(m.mapObj){ try{ m.mapObj.remove(); }catch{} m.mapObj=null; m.mapRedraw=null; m.mapSetCentre=null; }
   initMapPicker();
-  if(m.view!=='packages'){
+  if(m.view!=='packages'&&receiverAction('cot')){
     bindCot();
     if(!cotState().doc&&!cotState().error) reloadCot().then(()=>{ if(state.view==='maps') render(); });
   }
@@ -1133,17 +1167,26 @@ function bindMaps(){
     catch(e){ m.error=e; } render();
   });
   if($('#mapCancel'))$('#mapCancel').onclick=cancelMapBuild;
-  $('#mapClearLocal')?.addEventListener('click',async()=>{
-    const pkgs=m.doc?.packages||[];
-    const total=(m.doc?.packages_bytes||0)/1048576;
-    if(!confirm(`Delete ${pkgs.length} package(s) totalling ${total.toFixed(1)} MB from this PC?\n\n`
-      +pkgs.map(p=>`  ${p.name}  ${(p.bytes/1048576).toFixed(1)} MB`).join('\n')
-      +`\n\nThis removes local files only. Nothing on a VRX is touched.`)) return;
-    try{ const r=await post('/api/maps/delete',{confirm:true});
-      if(r.failed?.length) m.error=Error(`${r.failed.length} file(s) could not be removed.`);
-      await reloadMaps(); }
-    catch(e){ m.error=e } render();
+  const deleteLocalMaps=async names=>{
+    if(m.deleteBusy)return;
+    m.deleteBusy=true; m.deleteSelection=null; m.deleteError=null; render();
+    try{
+      const result=await post('/api/maps/delete',{confirm:true,names});
+      if(!result.removed?.length)m.deleteError=Error('The selected maps were already missing.');
+    }catch(e){ m.deleteError=e; }
+    await reloadMaps();
+    m.deleteBusy=false; render();
+  };
+  $$('[data-map-delete]').forEach(button=>button.addEventListener('click',()=>{
+    m.deleteSelection=[button.dataset.mapDelete]; render();
+    $('#mapDeleteConfirm')?.focus();
+  }));
+  $('#mapClearLocal')?.addEventListener('click',()=>{
+    const names=(m.doc?.packages||[]).map(pkg=>pkg.name);
+    if(names.length){ m.deleteSelection=names; render(); $('#mapDeleteConfirm')?.focus(); }
   });
+  $('#mapDeleteConfirm')?.addEventListener('click',()=>deleteLocalMaps(m.deleteSelection));
+  $('#mapDeleteCancel')?.addEventListener('click',()=>{ m.deleteSelection=null; render(); });
   $('#mapImportPath')?.addEventListener('input',e=>{ m.importPath=e.target.value; });
   $('#mapImportBrowse')?.addEventListener('click',async()=>{
     m.importError=null;
@@ -1158,6 +1201,15 @@ function bindMaps(){
     try{ const r=await post('/api/maps/import',{path}); m.importResult=r.imported; m.importPath=''; await reloadMaps(); }
     catch(e){ m.importError=e; }
     m.importBusy=false; render();
+  });
+  $('#mapImportLegacy')?.addEventListener('click',async()=>{
+    if(m.legacyImportBusy)return;
+    m.legacyImportBusy=true; m.legacyImportResult=null; m.legacyImportError=null; render();
+    try{
+      m.legacyImportResult=await post('/api/maps/import-legacy',{});
+      await reloadMaps();
+    }catch(e){ m.legacyImportError=e; }
+    finally{ m.legacyImportBusy=false; render(); }
   });
   $('#mapOverlayPath')?.addEventListener('input',e=>{m.overlayPath=e.target.value;m.grgPreview=null;});
   $('#mapGrgBase')?.addEventListener('change',e=>{m.grgBase=e.target.value;});

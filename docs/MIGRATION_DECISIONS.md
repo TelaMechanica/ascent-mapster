@@ -14,7 +14,7 @@ the full UI/route port is finished.
   `requires_product = 'ascent-control-plus'` manifest and the
   `ascent_core.packages.authorize_execution` facade are removed. Base Ascent
   Control installs and runs it.
-- Version `0.1.0`.
+- Version `1.2.3`.
 
 ## Source of truth
 
