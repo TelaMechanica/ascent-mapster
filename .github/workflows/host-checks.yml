@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: TelaMechanica/ascent-control
-          ref: 6668d18a265f34b75a7b7eef1705c34fca9cba58
+          ref: e8fac1ef30f18b03428f40f8f2f4b66ba994bb61
           path: public-sdk
           persist-credentials: false
       - name: Install pinned Mapster host dependencies
