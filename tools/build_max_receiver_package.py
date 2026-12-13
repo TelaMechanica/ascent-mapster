@@ -8,10 +8,10 @@ from zipfile import ZipFile, ZipInfo
 
 
 SOURCES = {
-    'aarch64/ascent_map_engine': '1c3feb0d3549928e8f5e47b29665b09fc136354da9081cb245d4c7798081ac4d',
+    'aarch64/ascent_map_engine': '76a5fec073f3c29433221e1209ada71008f2149fc49075f3d2c7c9f3a629732e',
     'aarch64/ascent_runtime_bridge': '489d3c5785cc15b7db75e9f3bea196b2e3ed043e73cd1c34840d27486a126e3d',
     'aarch64/libascent_frame_overlay.so': 'b9a0ee64bd7213f94b9f366a2754a0c184fee8e1704d4930fa7e931931306128',
-    'install/ascent-start.sh': 'ebf36e97c09b1ac0ef8aff57b25b4adea03b33b2a5baec81686da87cfe89535c',
+    'install/ascent-start.sh': 'd1871b331cfe562385e6c374b132885fddc12204ba17a37a0b4033b7dd72ed65',
     'install/S99zascent': '8ce5712663ea3f239bbe6345eaef967f237e6a66434f34affcfaf7e7ad4f2a49',
 }
 
@@ -30,7 +30,7 @@ def build(source, output):
         'schema': 'ascent.mapster.receiver-qualification.v1',
         'id': 'mapster',
         'receiver_profile': 'max',
-        'engine_version': '1.2.2',
+        'engine_version': '1.2.3',
         'files': inventory,
     }
     payload['receiver-package.json'] = (json.dumps(manifest, sort_keys=True) + '\n').encode()

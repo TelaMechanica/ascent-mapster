@@ -1,0 +1,21 @@
+#!/bin/sh
+# Optional headless Mapster feature. The shared Mapster/Picker tap stays owner
+# of its serial port; this consumer only opens the existing telemetry ring.
+set -eu
+own=/usrdata/ascent/ownship
+marker=/usrdata/ascent/widget_state/mapster.unloaded
+[ ! -e "$marker" ] && [ ! -L "$marker" ] || exit 0
+mapster_running=no
+for pid in $(pidof ascent_map_engine 2>/dev/null || :); do
+    case "$pid" in ''|*[!0-9]*) continue ;; esac
+    if [ "$(readlink "/proc/$pid/exe" 2>/dev/null || :)" = /opt/ascent/bin/ascent_map_engine ]; then
+        mapster_running=yes
+    fi
+done
+[ "$mapster_running" = yes ] || exit 0
+[ -d "$own" ] && [ ! -L "$own" ] || exit 0
+[ -f "$own/ascent_ownship" ] && [ ! -L "$own/ascent_ownship" ] || exit 0
+[ -f "$own/supervisor.sh" ] && [ ! -L "$own/supervisor.sh" ] || exit 0
+[ "$(sha256sum "$own/ascent_ownship" | cut -d ' ' -f1)" = 7fe3ef77e51a8801389f10f6be890ef4b2065b2d2cbc149978d73bd391d86f9b ] || exit 1
+[ "$(sha256sum "$own/supervisor.sh" | cut -d ' ' -f1)" = 279f488f46f58a85b9d46345452d7369fcfbe197ae4ae53330272be1ae0da504 ] || exit 1
+sh "$own/supervisor.sh" </dev/null >/dev/null 2>&1 &

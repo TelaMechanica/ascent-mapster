@@ -50,8 +50,8 @@ SDK 0.1. The Ascent VRX Max receiver qualification package is built and verified
 and keeps the hash-pinned external-binary model (no raw ELFs in this repo):
 
 ```
-python tools/build_max_receiver_package.py DEVICE_TOOLS mapster-max-1.2.2-qualification.zip
-python tools/verify_max_receiver_package.py mapster-max-1.2.2-qualification.zip
+python tools/build_max_receiver_package.py DEVICE_TOOLS mapster-max-1.2.3-qualification.zip
+python tools/verify_max_receiver_package.py mapster-max-1.2.3-qualification.zip
 ```
 
 These checks use synthetic data. They do not qualify hardware, on-VRX display or

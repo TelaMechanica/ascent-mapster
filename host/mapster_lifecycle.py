@@ -5,8 +5,9 @@ import shlex
 ROOT = '/opt/ascent'
 STATE = '/usrdata/ascent/widget_state'
 BOOT_HOOK = '/etc/init.d/S99zascent'
-ENGINE_DIGEST = '1c3feb0d3549928e8f5e47b29665b09fc136354da9081cb245d4c7798081ac4d'
-STARTER_DIGEST = 'ebf36e97c09b1ac0ef8aff57b25b4adea03b33b2a5baec81686da87cfe89535c'
+ENGINE_DIGEST = '76a5fec073f3c29433221e1209ada71008f2149fc49075f3d2c7c9f3a629732e'
+STARTER_DIGEST = 'd1871b331cfe562385e6c374b132885fddc12204ba17a37a0b4033b7dd72ed65'
+PREVIOUS_STARTER_DIGEST = 'ebf36e97c09b1ac0ef8aff57b25b4adea03b33b2a5baec81686da87cfe89535c'
 BOOT_HOOK_DIGEST = '8ce5712663ea3f239bbe6345eaef967f237e6a66434f34affcfaf7e7ad4f2a49'
 
 
@@ -45,7 +46,7 @@ def _removal_command(*, probe=False):
     if ! ([ -d "$root" ] && [ "$(readlink -f "$root")" = "$root" ] &&
           [ "$(readlink -f "$root/bin")" = "$root/bin" ] &&
           approved_file "$engine" {ENGINE_DIGEST} &&
-          approved_file "$root/ascent-start.sh" {STARTER_DIGEST} &&
+          (approved_file "$root/ascent-start.sh" {STARTER_DIGEST} || approved_file "$root/ascent-start.sh" {PREVIOUS_STARTER_DIGEST}) &&
           approved_file "$boot" {BOOT_HOOK_DIGEST} &&
           [ -f "$manifest" ] && [ ! -L "$manifest" ] &&
           [ "$(grep -Fxc '{ENGINE_DIGEST}  bin/ascent_map_engine' "$manifest")" = 1 ] &&
@@ -131,7 +132,7 @@ def _removal_command(*, probe=False):
     cp -p "$manifest" "$lock/original"
     awk '$2!="bin/ascent_map_engine" {{print}}' "$manifest" > "$lock/remaining"
     test -s "$lock/remaining"
-    approved_file "$root/ascent-start.sh" {STARTER_DIGEST}
+    (approved_file "$root/ascent-start.sh" {STARTER_DIGEST} || approved_file "$root/ascent-start.sh" {PREVIOUS_STARTER_DIGEST})
     approved_file "$boot" {BOOT_HOOK_DIGEST}
     if [ ! -e "$marker" ]; then
         (set -C; : > "$marker")
@@ -173,7 +174,7 @@ def status(session):
     receipt = (reply.get('stdout') or '').strip()
     if reply.get('rc') == 0:
         if receipt == 'MAPSTER_ENGINE_VERIFIED':
-            return {'ok': True, 'installed_version': '1.2.2', 'files_present': True}
+            return {'ok': True, 'installed_version': '1.2.3', 'files_present': True}
         if receipt == 'MAPSTER_ENGINE_ABSENT':
             return {'ok': True, 'installed_version': None, 'files_present': False}
     return {'ok': False, 'error': 'MAPSTER_OWNERSHIP_UNVERIFIED'}
