@@ -1,9 +1,9 @@
 # ASCENT Mapster widget
 
-Mapster is a standalone ASCENT widget for offline map building, overlay import,
-situational-awareness (CoT) display and map delivery to a MAX receiver. The
-monitor runs on the PC and serves its UI on loopback; the MAX receiver map engine
-is delivered as a separate, hash-pinned qualification package.
+Mapster builds maps offline, imports overlays and displays CoT tracks.
+Its desktop monitor serves the UI on loopback. Receiver operations use
+model-specific packages. Check the [receiver table](../README.md#desktop-and-receiver-features)
+before selecting a payload.
 
 ## Components
 
@@ -17,7 +17,7 @@ is delivered as a separate, hash-pinned qualification package.
   `mapster_storage`), VRX runtime (`caddx_vrx_runtime`), the map source catalogue
   (`host/map_sources/`) and the Windows map compositor (`host/device_tools/`).
 - **`receiver/`** -- on-device start hook (`S99zascent`) and boot script
-  (`ascent-start.sh`). `install-max.sh` stages and verifies the reviewed MAX files.
+  (`ascent-start.sh`). `install-max.sh` stages and verifies the reviewed Ascent VRX Max files.
 - **`vrx/map_runtime/`** -- the receiver map-engine SOURCE subtree (built
   binaries excluded).
 
@@ -63,9 +63,9 @@ this repo), the file transaction in `receiver/install-max.sh`, and separate
 runtime verification. AC+ integration of the transaction remains pending. The Mapster receiver page manages the dataset and its display.
 
 The standalone `GET /api/maps/software` reports whether the installed engine
-matches the qualified MAX payload. The standalone `POST /api/maps/software/unload`
+matches the qualified Ascent VRX Max payload. The standalone `POST /api/maps/software/unload`
 with an empty JSON object
-removes the independently owned engine from the exact MAX qualification
+removes the independently owned engine from the exact Ascent VRX Max qualification
 layout. It stops the identified engine process and verifies the remaining
 shared manifest. Shared bridge and overlay software, stored maps, and other
 widget settings stay in place. Modified installations and concurrent deploys

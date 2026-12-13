@@ -331,7 +331,7 @@ nm -D /usr/lib/libQt5Gui.so.5 2>&1 | grep -c QImage
 
 ## Also corrected in this build, unrelated to the gate
 
-Documentation said the MAX serial port runs at **460800**. Live stock evidence
+Documentation said the Ascent VRX Max serial port runs at **460800**. Live stock evidence
 shows `ar_ldy_gnd` opening `/dev/ttyS2` at **420000** — the standard ELRS/CRSF
 rate. `PROVEN_STATE.md`, `IPC_CONTRACT.md`, `REDTEAM_FINDINGS_RESOLUTION.md`
 and `src/ascent_ring.h` now say 420000, with the ring-headroom figures

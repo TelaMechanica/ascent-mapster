@@ -76,7 +76,7 @@ the claim sits in.
 > Nothing else was promoted. The engine still has not rendered on hardware; it
 > did not get far enough to try. Everything in NOT YET PROVEN stands.
 >
-> **Also corrected 2026-09-17:** the MAX serial baud below was recorded as
+> **Also corrected 2026-09-17:** the Ascent VRX Max serial baud below was recorded as
 > 460800 and is actually **420000**.
 
 > **Phase 2, 2026-09-16.** Nothing in this document was promoted by Phase 2.
@@ -135,7 +135,7 @@ corrected basis.
 
 ## HARDWARE PROVEN
 
-Observed on the physical rooted Caddx Ascent MAX VRX (RK3568 / AArch64). These
+Observed on the physical rooted Caddx Ascent VRX Max (RK3568 / AArch64). These
 facts are inherited, not re-demonstrated by this package, and this package is
 built to preserve them.
 
@@ -153,7 +153,7 @@ built to preserve them.
 * The split-engine layout runs: a separate engine process publishing frames,
   a thin shim blitting them. Killing the engine with SIGKILL left GlassesUI
   alive and froze the map.
-* **The real MAX serial telemetry path:** `ar_ldy_gnd`, `/dev/ttyS2`,
+* **The real Ascent VRX Max serial telemetry path:** `ar_ldy_gnd`, `/dev/ttyS2`,
   BYPASS / ELRS-TT, **420000** 8N1, no RTS/CTS, with substantial RX and TX activity.
   (Corrected 2026-09-17: earlier documents said 460800. Live stock evidence shows
   `ar_ldy_gnd` opening `/dev/ttyS2` at **420000**, which is the standard ELRS/CRSF

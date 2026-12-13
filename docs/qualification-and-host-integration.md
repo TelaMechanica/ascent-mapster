@@ -17,7 +17,7 @@ of Tracker's qualification note.
 - The standalone bench bundle builds deterministically.
 
 These use synthetic data only. **They do not** qualify hardware, on-VRX map
-display, receiver output, standalone cold boot or the MAX receiver package on a
+display, receiver output, standalone cold boot or the Ascent VRX Max receiver package on a
 device.
 
 ## Receiver integration
@@ -27,7 +27,7 @@ routes. The widget UI exposes map building and dataset deployment. Test fixtures
 cover these routes with synthetic inputs and a simulated receiver bridge.
 
 Dataset deployment requires a loaded receiver runtime. The private Mapster bench
-draft includes the standalone desktop ZIP and separate MAX receiver ZIP. Its
+draft includes the standalone desktop ZIP and separate Ascent VRX Max receiver ZIP. Its
 `ascent-mapster-sdk-bench-7b23bf4.zip` asset collects the desktop and receiver
 packages for Windows AC+ publish 4031, built from `7b23bf4`, along with the three
 SDK lifecycle descriptors and a checksum inventory. The matching standalone
@@ -46,9 +46,9 @@ receiver payloads and descriptors from the 4031 kit also apply to 4033.
 Import the desktop ZIP for local tile building. Use the selected receiver's Load action in Widget Manager
 for receiver features. A desktop import alone does not load a receiver.
 
-An earlier MAX bench build verified deployment, slot selection and recovery on
+An earlier Ascent VRX Max bench build verified deployment, slot selection and recovery on
 a software reboot. The 4031 kit has Windows host and package verification.
-Physical overlay visibility, MAX Update and cold boot, and Classic receiver
+Physical overlay visibility, Ascent VRX Max Update and cold boot, and Ascent VRX receiver
 qualification remain open. See [format compatibility](FORMAT_COMPATIBILITY.md)
 for the map package and receiver runtime contract.
 
@@ -57,7 +57,7 @@ for the map package and receiver runtime contract.
 Host-side in AC+. Not part of the Mapster package. The MAPS "Widget Layout" tab is
 a host hand-off.
 
-## Classic receiver component archive
+## Ascent VRX receiver component archive
 
 Run `python tools/build_classic_receiver_package.py NATIVE_GND485 classic-components.zip`
 with the preserved revision 12 files from the Industrial qualification tree.
@@ -69,10 +69,10 @@ binaries and the shared launchers remain outside it. The inventory records
 the legacy shared hashes for comparison during integration.
 
 This archive supplies components for offline integration. AC+ 4031 registers
-separate Classic stock and Industrial lifecycle adapters. The adapters check
+separate Ascent VRX stock and Industrial lifecycle adapters. The adapters check
 ownership and the exact receiver state before applying a lifecycle operation.
 
-The Classic supervisor candidate in `receiver/classic-supervisor.sh` retains
+The Ascent VRX supervisor candidate in `receiver/classic-supervisor.sh` retains
 the shared launcher behavior and honors the per-widget Mapster unload marker.
 A host fixture verifies that it stops the map engine without restarting
 Picker or the bridge, and restarts the engine when the marker clears.
@@ -92,7 +92,7 @@ and preserves the other payload checksums. A receiver adapter must still
 apply and verify the set as one transaction.
 
 The offline unload planner uses the same verified inventory and emits a removal
-candidate only for the Classic Mapster engine. The shared bridge stays in
+candidate only for the Ascent VRX Mapster engine. The shared bridge stays in
 place for Picker. The receiver adapter must set the supervisor's unload marker
 and verify the engine has stopped before removing its executable.
 
@@ -103,7 +103,7 @@ the marker is absent. It reports Unloaded after marker creation, engine
 shutdown and executable removal. Partial states remain unverified. The
 caller supplies the fresh observations and verifies process ownership.
 
-The read-only Classic inventory probe in `host/mapster_classic_inventory.py`
+The read-only Ascent VRX inventory probe in `host/mapster_classic_inventory.py`
 reports the expected file hashes, explicit absences, the unload marker and
 whether a process runs the expected engine path. It rejects multiple matching
 processes and a deleted engine still in use. Its parser rejects duplicate,
@@ -113,21 +113,21 @@ receiver through its verified Service Mode session.
 From the Mapster root, run
 `python -m tools.build_classic_status_program classic-status.zip` to build the
 read-only worker and print its archive and command pins for AC's reviewed runner.
-The worker archive is distinct from the Classic receiver component archive.
+The worker archive is distinct from the Ascent VRX receiver component archive.
 
-The Classic unload worker requires the marker-aware supervisor and its
+The Ascent VRX unload worker requires the marker-aware supervisor and its
 matching control records. It creates the unload marker, waits for the engine
 to stop, removes the engine and verifies the new checksum list. The marker
 directory must already exist. A host fixture checks rollback after a failed
 checksum replacement, preservation of Picker files, and an idempotent retry.
-The worker has yet to be registered in AC+ or qualified on Classic hardware.
+The worker has yet to be registered in AC+ or qualified on Ascent VRX hardware.
 
-Build the Classic unload worker with
+Build the Ascent VRX unload worker with
 `python -m tools.build_classic_status_program classic-unload.zip --action unload`.
 The archive includes the worker's inventory module dependency. Its exact
 command approval is separate from the status worker's read-only approval.
 
-The Classic restore command accepts a staged engine and exact loaded control
+The Ascent VRX restore command accepts a staged engine and exact loaded control
 records. It verifies the unloaded state, restores the engine and records,
 then clears the marker so the supervisor can start the engine. The receiver
 adapter must stage these files through the verified session and confirm the
@@ -137,11 +137,11 @@ Build the reviewed reload worker with
 `python -m tools.build_classic_status_program classic-load.zip --action load`.
 Build the matching staging ZIP with
 `python -m tools.build_classic_restore_payload NATIVE_GND485 classic-restore.zip`.
-The staging ZIP contains the exact Classic engine and the two loaded control
+The staging ZIP contains the exact Ascent VRX engine and the two loaded control
 records. The builder prints archive and per-file hashes for AC's release payload
 verifier.
 
-To prepare a Classic Industrial revision 12 migration, run
+To prepare an Ascent VRX Industrial revision 12 migration, run
 `python -m tools.build_classic_restore_payload NATIVE_GND485 classic-migration.zip --migration`.
 The staging ZIP contains the marker-aware supervisor and its matching manifest
 and checksum list. It changes no Picker binaries or map data. The legacy
@@ -171,15 +171,15 @@ Build the independently approved activation worker with
 Run it only after the migration receipt confirms that the replacement records
 match the installed payload.
 
-For stock Classic integration, generate a Mapster-only supervisor with
+For stock Ascent VRX integration, generate a Mapster-only supervisor with
 `python -m tools.build_classic_mapster_only_supervisor native-start.sh`.
 It starts the map engine and shared bridge, and the unload marker suppresses
 only the engine. Host tests exercise startup, unload and reload with no
 Picker executables present. The stock lifecycle also includes verified startup
 attachment and restoration paths. Physical overlay and startup qualification
-still require a stock Classic receiver.
+still require a stock Ascent VRX receiver.
 
-Build the stock Classic runtime ZIP with
+Build the stock Ascent VRX runtime ZIP with
 `python -m tools.build_classic_stock_payload NATIVE_GND485 classic-mapster-stock.zip`.
 It contains Mapster, the independent supervisor and the shared integration
 dependencies. Its manifest and startup checksum list cover the same runtime
@@ -204,21 +204,21 @@ commands verify stock-specific control hashes and preserve the shared bridge.
 Reload requires the exact engine, manifest and checksum list from the stock
 ZIP staged in the receiver's reload directory.
 
-The stock Classic boot attachment worker uses the Industrial launcher only
+The stock Ascent VRX boot attachment worker uses the Industrial launcher only
 when the current vendor launcher and staged runtime match the reviewed
 hashes. It preserves the stock launcher before replacing it with a
 syntax-checked copy, and rejects an unknown launcher or invalid backup.
 The receipt requests a reboot for verification. It neither reboots the
 receiver nor verifies physical display output.
 
-For passive Classic RC observation, generate the Ground launcher with
+For passive Ascent VRX RC observation, generate the Ground launcher with
 `python -m tools.build_classic_observer_launcher STOCK_GROUND_LAUNCHER fpv_gnd_run.observer.sh`.
 The builder requires the exact Industrial stock launcher and reproduces the
 reviewed observer launcher byte-for-byte, including its stock fallback. The
 launcher uses the vendor shell's function syntax. This host step does not
 replace or restart the Ground process.
 
-The Classic observer attachment worker verifies the Ground executable,
+The Ascent VRX observer attachment worker verifies the Ground executable,
 UART wrapper and tap before deriving the reviewed startup edit on the
 receiver. It preserves the exact stock launcher and checks the edited
 launcher with the receiver shell before replacement. An unknown Ground
@@ -232,15 +232,15 @@ before writing the requested ZIP. The preview remains a declarative catalog
 entry. The AC+ desktop view and receiver workers use their separately
 reviewed package paths.
 
-`release/classic-industrial-lifecycle.json` declares the Classic Industrial
+`release/classic-industrial-lifecycle.json` declares the Ascent VRX Industrial
 Load, Update, Unload and Status adapters. Run the AC+ SDK
 `receiver-lifecycle` command to validate it. The integration suite checks
 the descriptor against the private host registry when that checkout is
 available. Public CI checks the declarative preview against the public SDK.
 
 The release directory also includes `max-lifecycle.json` and
-`classic-stock-lifecycle.json`. MAX Update accepts the exact Industrial
-bridge predecessor. Stock Classic Update adds the passive RC startup hook
+`classic-stock-lifecycle.json`. Ascent VRX Max Update accepts the exact Industrial
+bridge predecessor. Stock Ascent VRX Update adds the passive RC startup hook
 to a verified earlier stock installation. The descriptors declare host
 adapters. The host still checks the receiver identity, state and package
 hashes before accepting any operation.

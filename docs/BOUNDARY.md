@@ -15,7 +15,7 @@ it does not host Mapster's logic.
 CoT XML reception and parsing, KMZ/KML overlay import, GRG raster conversion /
 flattening, raster map-tile building and composition, the map source catalogue
 (`host/map_sources/`), MGRS conversion, the aircraft map feed, RC-zoom control,
-the VRX runtime client, the stored-map registry, and the MAX receiver map engine
+the VRX runtime client, the stored-map registry, and the Ascent VRX Max receiver map engine
 (delivered as a separately built, hash-pinned package, not raw binaries in this
 repo). Their implementation, UI, host routes, tests and documentation live here.
 

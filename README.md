@@ -1,28 +1,28 @@
 # ASCENT Mapster
 
-Mapster is a **standalone ASCENT widget** for offline map building, overlay
-import, situational-awareness (CoT) display and map delivery to a MAX receiver.
-It is the same class of package as Tracker: a self-contained bundle with its own
-loopback host server and its own `widget/` UI. The base host application
-(Ascent Control / Ascent Control+) only scans, moves, loads and unloads widgets.
+Mapster is a standalone ASCENT widget for building offline maps and displaying
+overlays and CoT tracks. It runs its own desktop interface in ASCENT Control
+and ASCENT Control+. See [widget boundaries](docs/BOUNDARY.md).
 
-- **id:** `mapster` · **display name:** `ASCENT Mapster` · **version:** `0.1.0`
-- Mapster is **not** an AC+-gated extension. See [docs/BOUNDARY.md](docs/BOUNDARY.md).
+## Desktop and receiver features
 
-## What it does
+Import Mapster to select an area, estimate tile size, build an offline map,
+and add KMZ, KML or GRG overlays. These tools work without a connected receiver.
+Use the sidebar to return to Mapster.
 
-On the PC you pick a map area (Leaflet picker, basemap, lat/lon or MGRS, zoom and a
-size budget), **estimate** and **build** an offline tile package, import **KMZ/KML and
-GRG overlays**, and take in **CoT (TAK)** tracks for situational awareness, with
-RC-driven zoom. The finished map is then **deployed to a MAX receiver** to render on
-the goggles screen.
+To send a map or select a stored map, connect a compatible receiver and load
+the matching runtime in Widget Manager. Importing the desktop package alone
+does not install anything on the receiver.
 
-Host-local work — area pick, estimate, build, overlay and CoT ingest, compose — runs
-standalone. Receiver-facing operations (deploy, on-goggles render, stored-map select,
-VRX status/runtime) require a connected receiver: they are wired but **not
-hardware-qualified** in this build. The MAX file transaction is tested offline.
-AC+ still needs to dispatch it and verify activation. See
-[docs/qualification-and-host-integration.md](docs/qualification-and-host-integration.md).
+| Receiver | What this repository provides |
+|---|---|
+| Ascent VRX | Component archive, inventory checks and separate stock and Industrial installation paths. Receiver qualification remains open. |
+| Ascent VRX Pro | The shared hardware catalog identifies this model. This revision has no dedicated receiver package for it. |
+| Ascent VRX Max WF | Separate receiver package and startup scripts. A bench run on firmware 19.2.17 verified ten stored-map changes through AC+. It did not verify the picture on the display. |
+| Ascent VRX Max HF | The shared catalog identifies the HF variant separately. The WF bench result does not qualify HF. |
+
+See [qualification and host integration](docs/qualification-and-host-integration.md)
+for package requirements, build commands and the limits of the bench results.
 
 ## Layout
 
@@ -30,9 +30,9 @@ AC+ still needs to dispatch it and verify activation. See
 - `host/` -- pure-stdlib map pipeline (tiles, compose, KMZ/GRG, CoT, MGRS, feed,
   RC-zoom, stored maps, VRX runtime), the map source catalogue and the Windows
   map compositor. `host/widget_server.py` is the standalone monitor.
-- `receiver/` -- MAX file transaction and persistent startup scripts.
+- `receiver/` -- receiver installation, inventory and startup scripts.
 - `vrx/map_runtime/` -- receiver map-engine SOURCE subtree (built binaries excluded).
-- `tools/` -- SDK preview, standalone bundle and MAX receiver package builders.
+- `tools/` -- SDK preview, standalone bundle and receiver package builders.
 - `tests/` -- host tests for the map pipeline, server routes and new modules.
 
 ## Host checks
@@ -46,7 +46,7 @@ python tools/build_mapster_widget.py mapster-standalone.zip    # from a committe
 ```
 
 The SDK preview validates and catalogs under the public ASCENT Control Widget
-SDK 0.1. The MAX receiver qualification package is built and verified separately
+SDK 0.1. The Ascent VRX Max receiver qualification package is built and verified separately
 and keeps the hash-pinned external-binary model (no raw ELFs in this repo):
 
 ```

@@ -1,6 +1,6 @@
 # Import provenance — Phase2B runtime into git
 
-Until 2026-09-30 the authoritative Ascent MAX VRX map runtime existed **only** as
+Until 2026-09-30 the authoritative Ascent VRX Max map runtime existed **only** as
 a folder in Windows Downloads, despite having already passed hardware milestones.
 This file records exactly what was imported and from where, so the lineage is not
 lost again.
@@ -19,7 +19,7 @@ sha256  07175d12aac266a941843d339579dade982b7a97c01a622df0ef72d3b7c300b6
 
 ## The hardware-tested binaries
 
-These three are the artifacts that ran on the physical rooted MAX VRX. They are
+These three are the artifacts that ran on the physical rooted Ascent VRX Max. They are
 committed as-is, not rebuilt, because a rebuild on a different toolchain would
 produce different bytes and break the link to the bench results.
 

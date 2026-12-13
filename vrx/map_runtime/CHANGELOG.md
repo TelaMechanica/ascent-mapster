@@ -159,7 +159,7 @@ byte-identical to Phase 1.
 
 ## 2026-09-17 — Phase 2a: corrective, `ENGINE FAIL Qt symbols`
 
-**A confirmed hardware regression.** On the Ascent MAX (RK3568, Qt 5.15.10,
+**A confirmed hardware regression.** On the Ascent VRX Max (RK3568, Qt 5.15.10,
 linuxfb) the Phase 2 engine started, logged `ENGINE FAIL Qt symbols` and exited
 before rendering anything.
 
@@ -242,7 +242,7 @@ disables itself and logs so; see `QT_SYMBOL_SURFACE.md` §4.
 Both guards were verified to actually fire by temporarily reintroducing the
 symbol: the build failed and the test failed at both source and ELF level.
 
-### Corrected — MAX serial baud is 420000, not 460800
+### Corrected — Ascent VRX Max serial baud is 420000, not 460800
 
 Live stock evidence shows `ar_ldy_gnd` opening `/dev/ttyS2` at **420000** (the
 standard ELRS/CRSF rate). Corrected in `PROVEN_STATE.md`, `IPC_CONTRACT.md`,

@@ -22,7 +22,7 @@ the full UI/route port is finished.
   (`ascent-consolidated-2026-10-05`). Where the legacy repo and the consolidated
   tree disagree, the **newest in-tree copy wins** -- it supersedes the stale
   `caddx_kmz` / `caddx_map_composite` copies carried in the old component.
-- Receiver binaries are **not** committed as raw ELFs. The MAX receiver package
+- Receiver binaries are **not** committed as raw ELFs. The Ascent VRX Max receiver package
   keeps the hash-pinned external-input model: the builder reads reviewed binaries
   from a local device-tools directory and pins them by sha256.
 
