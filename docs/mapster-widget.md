@@ -72,6 +72,20 @@ widget settings stay in place. Modified installations and concurrent deploys
 are refused. The command is fixture-tested and still needs AC/AC+ wiring and
 a receiver qualification run.
 
+## Ascent VRX receiver packages
+
+Use `python -m tools.build_vrx_kit REFERENCE OUTPUT` from the repository
+root with the reviewed receiver reference files and a new output directory.
+The builder verifies all ten worker commands and eleven archives. Stock
+installation and Industrial restoration use different payloads. The host
+must identify the installed supervisor before offering an action. Preserve
+shared components, Picker settings and existing datasets. Check the
+microSD mount and available space before uploading maps.
+
+A successful build establishes file identity. Physical qualification still
+requires startup, display, RC zoom, independent removal and recovery on the
+selected receiver.
+
 ## Host checks
 
 ```
