@@ -1044,77 +1044,8 @@ function bindRcZoom(){
 /* ===========================================================================
    Page assembly
    =========================================================================== */
-// Ownship uses the bound Mapster view. Discard observations on every new document,
-// including a disconnect and reconnect to the same receiver during one boot.
-function ownshipView(){
-  const doc=mapsState().receiverDocument;
-  if(!doc?.runtime_capabilities || !receiverAction('ownship')) return null;
-  if(state.ownship?.doc!==doc) state.ownship={doc,busy:false,report:null,warning:null};
-  return state.ownship;
-}
-function ownshipPanel(){
-  const view=ownshipView();
-  if(!view) return '';
-  const report=view.report, config=report?.configuration;
-  const disabled=view.busy?' disabled':'';
-  let html=notice('Ownship shares aircraft position over available receiver networks. An empty callsign uses the receiver serial number.');
-  html+='<button class="secondary" id="ownshipRead"'+disabled+'>READ OWNSHIP</button>';
-  if(view.warning) html+=notice(view.warning,'warn');
-  if(report){
-    html+=kv('Receiver service',!report.installed?'Absent':report.running?'Running':'Stopped',false);
-    if(!report.installed) html+=notice('Use Widget Manager to load or upgrade Mapster with Ownship.');
-    const status=report.observation;
-    if(status){
-      html+=kv('Last observation',status.state==='clock-unset'?'Clock unset. Broadcasting stopped.':status.state.replaceAll('-',' '),false);
-      html+=kv('Networks reached',status.sent+' / '+status.eligible,false);
-    }
-  }
-  if(config){
-    html+=kvControl('Enabled','<input id="ownshipEnabled" type="checkbox"'+(config.enabled?' checked':'')+disabled+'>');
-    html+=kvControl('Callsign','<input id="ownshipCallsign" maxlength="48" value="'+esc(config.callsign)+'"'+disabled+'>');
-    html+=kvControl('Stale after (seconds)','<input id="ownshipStale" type="number" required min="1" max="86400" value="'+esc(config.stale_seconds)+'"'+disabled+'>');
-    html+=notice('Before a fresh position arrives, Ownship may send a marked 0,0 placeholder. Broadcasting stops after the timeout.');
-    html+='<button class="action" id="ownshipSave"'+disabled+'>SAVE OWNSHIP</button>';
-  }
-  return panel('OWNSHIP',html);
-}
-function bindOwnship(){
-  const view=ownshipView();
-  if(!view) return;
-  async function update(save){
-    if(view.busy || view!==ownshipView()) return;
-    const session=view.doc.runtime_capabilities.receiver_session;
-    const config=view.report?.configuration;
-    if(save && !config) return;
-    const request=save?{enabled:$('#ownshipEnabled').checked,callsign:$('#ownshipCallsign').value,
-      stale_seconds:Number($('#ownshipStale').value),ring:config.ring,revision:config.revision,
-      expected_boot_id:session.boot_id}:null;
-    if(save && (!Number.isInteger(request.stale_seconds)||request.stale_seconds<1||request.stale_seconds>86400)){
-      $('#ownshipStale').reportValidity();
-      return;
-    }
-    view.busy=true; view.warning=null; view.report=null; render();
-    try{
-      if(save){
-        await post('/api/maps/ownship',request);
-        if(view!==ownshipView()) return;
-      }
-      const report=await fetchJson('/api/maps/ownship');
-      if(view!==ownshipView()) return;
-      if(report.ok!==true || report.receiver_session?.boot_id!==session.boot_id ||
-         report.receiver_session.receiver_id!==session.receiver_id) throw Error('OWNERSHIP_CHANGED');
-      if(save && ['callsign','enabled','stale_seconds','ring'].some(k=>report.configuration?.[k]!==request[k]))
-        throw Error('UNVERIFIED');
-      view.report=report;
-    }catch{
-      view.warning=save?'Save unconfirmed. Read Ownship again before making changes.':'Could not verify Ownship for this receiver.';
-    }finally{
-      view.busy=false;
-      if(view===ownshipView()) render();
-    }
-  }
-  $('#ownshipRead')?.addEventListener('click',()=>update(false));
-  $('#ownshipSave')?.addEventListener('click',()=>update(true));
+function ownshipSettingsNotice(){
+  return notice('In AC+ builds with Ownship, go to Application Settings → Ownship to edit the CoT callsign and position sharing. Leave the callsign blank to use the VRX serial number.');
 }
 
 function renderMaps(){
@@ -1146,15 +1077,16 @@ function renderMaps(){
     if(receiverAction('storage'))out+=`<section id="mapStorageReadout">${mapStoragePanel()}</section>`;
     out+=mapsDeployPanel();
     if(receiverAction('rc-zoom'))out+=rcZoomPanel();
-    out+=ownshipPanel();
+
   }
+  out+=ownshipSettingsNotice();
   out+=mapsLibraryPanel();
   if(!hostOnly&&receiverAction('cot'))out+=cotPanel();
   $('#content').innerHTML=out;
   $('#mapRetry')?.addEventListener('click',()=>reloadMaps().then(render));
   bindMapsView();
   bindMaps();
-  if(!hostOnly){ bindDeploy(); bindRcZoom(); bindOwnship(); }
+  if(!hostOnly){ bindDeploy(); bindRcZoom(); }
   if(!hostOnly&&receiverAction('rc-zoom')&&!state.rcZoom && !state.rcZoomLoading){
     state.rcZoomLoading=true;
     reloadRcZoom().then(render).finally(()=>{state.rcZoomLoading=false;});
