@@ -46,50 +46,116 @@ payload_matches() {{
 }}
 [ -d "$root" ] && [ "$(readlink -f "$root")" = "$root" ] || exit 1
 inactive
-mkdir "$lock"
-committed=no
+# Only this migration can create this link. All older writers use mkdir.
+# Serialize recovery even when the previous writer died with the link in place.
+guard=
+if command -v flock >/dev/null; then
+    exec 9<"$root"
+    flock -n 9 || exit 4
+else
+    # Without flock, a killed writer requires a reboot to release this tmpfs guard.
+    guard="$supervisor_lock.mapster-migration"
+    mkdir "$guard" || exit 4
+    trap 'rmdir "$guard"' EXIT
+fi
+gate="$lock"
+target=.mapster-transition-v1
+lock="$root/$target"
+old() {{ records "$root" {LEGACY_SUPERVISOR} {LEGACY_MANIFEST} {LEGACY_CHECKSUMS}; }}
+new() {{ records "$root" {SUPERVISOR} {LOADED_MANIFEST} {LOADED_CHECKSUMS}; }}
+valid_stage() {{
+    [ -d "$stage" ] && [ "$(readlink -f "$stage")" = "$stage" ] &&
+    records "$stage" {SUPERVISOR} {LOADED_MANIFEST} {LOADED_CHECKSUMS}
+}}
+originals() {{
+    approved "$lock/original-native-start.sh" {LEGACY_SUPERVISOR} &&
+    approved "$lock/original-manifest.json" {LEGACY_MANIFEST} &&
+    approved "$lock/original-payload.sha256" {LEGACY_CHECKSUMS}
+}}
+known() {{ approved "$1" "$2" || approved "$1" "$3"; }}
+restore() {{
+    inactive && originals &&
+    known "$root/native-start.sh" {LEGACY_SUPERVISOR} {SUPERVISOR} &&
+    known "$root/manifest.json" {LEGACY_MANIFEST} {LOADED_MANIFEST} &&
+    known "$root/payload.sha256" {LEGACY_CHECKSUMS} {LOADED_CHECKSUMS} || return 1
+    (cd "$root" &&
+     while read -r expected name; do
+        [ "$name" = native-start.sh ] || approved "$name" "$expected" || exit 1
+     done < "$lock/original-payload.sha256") || return 1
+    for name in $files; do
+        rm -f "$lock/next-$name" &&
+        cp -p "$lock/original-$name" "$lock/next-$name" &&
+        inactive && mv -f "$lock/next-$name" "$root/$name" || return 1
+    done
+    old && payload_matches && sync
+}}
+clear_transaction() {{
+    for name in $files; do
+        rm -f "$lock/original-$name" "$lock/next-$name" || return 1
+    done
+    rmdir "$lock" && sync && rm "$gate"
+}}
+inactive
+if [ -L "$gate" ]; then
+    [ "$(readlink "$gate")" = "$target" ]
+else
+    [ ! -e "$gate" ] && [ ! -e "$lock" ] && [ ! -L "$lock" ] || exit 4
+    if new; then payload_matches; else old && payload_matches && valid_stage || exit 1; fi
+    ln -sT "$target" "$gate"
+fi
+[ ! -L "$lock" ]
+if [ ! -e "$lock" ]; then mkdir "$lock"; fi
+[ -d "$lock" ]
+for path in "$lock"/* "$lock"/.[!.]* "$lock"/..?*; do
+    if [ ! -e "$path" ] && [ ! -L "$path" ]; then continue; fi
+    [ -f "$path" ] && [ ! -L "$path" ]
+    case "${{path##*/}}" in
+      original-native-start.sh|original-manifest.json|original-payload.sha256|next-native-start.sh|next-manifest.json|next-payload.sha256) ;;
+      *) exit 4 ;;
+    esac
+done
+inactive
+if new; then
+    payload_matches
+    sync
+    clear_transaction
+    echo MAPSTER_CLASSIC_MIGRATED
+    exit 0
+fi
+if ! old; then restore || exit 74; fi
+payload_matches
+sync
+for name in $files; do rm -f "$lock/original-$name" "$lock/next-$name"; done
 changing=no
 cleanup() {{
     status=$?
     trap - EXIT HUP INT TERM
-    if [ "$committed" = no ] && [ "$changing" = yes ]; then
-        set +e
-        restored=yes
-        for name in $files; do
-            mv -f "$lock/original-$name" "$root/$name" || restored=no
-        done
-        [ "$restored" = yes ] || exit 74
-        sync
-    fi
-    rm -rf "$lock"
+    if [ "$changing" = yes ]; then restore || status=74; fi
+    if [ "$status" != 74 ]; then clear_transaction || status=74; fi
+    if [ -n "$guard" ]; then rmdir "$guard"; fi
     exit "$status"
 }}
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-if records "$root" {SUPERVISOR} {LOADED_MANIFEST} {LOADED_CHECKSUMS} && payload_matches; then
-    echo MAPSTER_CLASSIC_MIGRATED
-    exit 0
-fi
-[ -d "$stage" ] && [ "$(readlink -f "$stage")" = "$stage" ]
-records "$stage" {SUPERVISOR} {LOADED_MANIFEST} {LOADED_CHECKSUMS}
-records "$root" {LEGACY_SUPERVISOR} {LEGACY_MANIFEST} {LEGACY_CHECKSUMS}
-payload_matches
+valid_stage
 for name in $files; do
     cp -p "$root/$name" "$lock/original-$name"
     cp "$stage/$name" "$lock/next-$name"
 done
+originals
 chmod 755 "$lock/next-native-start.sh"
 approved "$lock/next-native-start.sh" {SUPERVISOR}
 approved "$lock/next-manifest.json" {LOADED_MANIFEST}
 approved "$lock/next-payload.sha256" {LOADED_CHECKSUMS}
+sync
 inactive
-records "$root" {LEGACY_SUPERVISOR} {LEGACY_MANIFEST} {LEGACY_CHECKSUMS}
+old
 changing=yes
-for name in $files; do mv "$lock/next-$name" "$root/$name"; done
-records "$root" {SUPERVISOR} {LOADED_MANIFEST} {LOADED_CHECKSUMS}
+for name in $files; do inactive; mv "$lock/next-$name" "$root/$name"; done
+new
 payload_matches
 sync
-committed=yes
+changing=no
 echo MAPSTER_CLASSIC_MIGRATED
 """
 

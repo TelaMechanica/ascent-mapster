@@ -451,11 +451,9 @@ def test_classic_load_worker_through_ac_reviewed_runner(tmp_path):
         run_receiver_program(path.read_bytes(), replace(program, command_timeouts={}), execute)
 
 
-def test_classic_supervisor_migration_rejects_active_runtime_and_rolls_back(tmp_path, monkeypatch):
+@pytest.fixture
+def migration_case(tmp_path, monkeypatch):
     from hashlib import sha256
-    import os
-    from shutil import which
-
     from host import mapster_classic_migrate as migrate
 
     root = tmp_path / 'runtime'
@@ -488,7 +486,16 @@ def test_classic_supervisor_migration_rejects_active_runtime_and_rolls_back(tmp_
                       'SUPERVISOR_LEASE': lease}.items():
         monkeypatch.setattr(migrate, key, str(path))
 
-    command = ['sh', '-c', migrate.migrate_command()]
+    return root, old, new, migrate.migrate_command(), supervisor_lock, lease
+
+
+def test_classic_supervisor_migration_rejects_active_runtime_and_rolls_back(tmp_path, migration_case):
+    import os
+    from shutil import which
+
+    root, old, new, script, supervisor_lock, lease = migration_case
+    picker = root / 'ascent_picker_rt'
+    command = ['sh', '-c', script]
     for active in (root / '.enabled', supervisor_lock, lease):
         active.touch()
         assert subprocess.run(command, capture_output=True).returncode != 0
@@ -777,3 +784,72 @@ def test_stock_classic_detach_preserves_foreign_launchers_and_rolls_back(tmp_pat
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_STARTUP_RESTORED'
     assert gui.read_bytes() == gui_old and ground.read_bytes() == ground_old
     assert subprocess.check_output(command, text=True).strip() == 'MAPSTER_CLASSIC_STARTUP_RESTORED'
+
+
+def _interrupt_migration(script, name):
+    move = 'mv "$lock/next-$name" "$root/$name";'
+    assert script.count(move) == 1
+    fault = move + f' if [ "$name" = "{name}" ]; then kill -KILL $$; fi;'
+    assert subprocess.run(['sh', '-c', script.replace(move, fault)], timeout=10).returncode == -9
+
+
+@pytest.mark.parametrize('name', ['native-start.sh', 'manifest.json', 'payload.sha256'])
+def test_migration_resumes_after_process_loss(migration_case, name):
+    root, old, new, script, _, _ = migration_case
+    _interrupt_migration(script, name)
+    assert subprocess.check_output(['sh', '-c', script], text=True).strip() == 'MAPSTER_CLASSIC_MIGRATED'
+    assert {p.name: p.read_bytes() for p in root.iterdir()} == {**new, 'ascent_picker_rt': b'picker'}
+
+
+def test_interruption_during_restore_keeps_originals(migration_case):
+    root, old, new, script, _, _ = migration_case
+    _interrupt_migration(script, 'manifest.json')
+    move = 'mv -f "$lock/next-$name" "$root/$name" || return 1'
+    assert script.count(move) == 1
+    fault = script.replace(move, move + '; kill -KILL $$')
+    assert subprocess.run(['sh', '-c', fault], timeout=10).returncode == -9
+    txn = root / '.mapster-transition-v1'
+    assert {name: (txn / ('original-' + name)).read_bytes() for name in old} == old
+    subprocess.check_call(['sh', '-c', script])
+    assert {p.name: p.read_bytes() for p in root.iterdir()} == {**new, 'ascent_picker_rt': b'picker'}
+
+
+@pytest.mark.parametrize('change', ['original', 'current', 'picker', 'lease', 'unknown', 'link'])
+def test_interrupted_migration_refuses_uncertain_state(migration_case, change):
+    root, _, _, script, _, lease = migration_case
+    _interrupt_migration(script, 'manifest.json')
+    txn = root / '.mapster-transition-v1'
+    if change == 'link':
+        (txn / 'next-native-start.sh').symlink_to(root / 'ascent_picker_rt')
+    else:
+        path = {'original': txn / 'original-manifest.json', 'current': root / 'manifest.json',
+                'picker': root / 'ascent_picker_rt', 'lease': lease, 'unknown': txn / '.other'}[change]
+        path.write_bytes(b'foreign')
+    def snapshot():
+        return {p: p.read_bytes() for p in root.parent.rglob('*') if p.is_file()}
+    before = snapshot()
+    assert subprocess.run(['sh', '-c', script]).returncode != 0
+    assert snapshot() == before
+    assert (root / '.mapster-classic-unload').is_symlink()
+
+
+def test_migration_does_not_claim_foreign_lock(migration_case):
+    root, old, _, script, _, _ = migration_case
+    gate = root / '.mapster-classic-unload'
+    gate.mkdir()
+    assert subprocess.run(['sh', '-c', script]).returncode != 0
+    assert gate.is_dir() and not list(gate.iterdir())
+    assert {name: (root / name).read_bytes() for name in old} == old
+
+
+def test_no_flock_requires_reboot_after_interruption(migration_case):
+    root, _, new, script, supervisor_lock, _ = migration_case
+    script = script.replace('if command -v flock', 'if false')
+    _interrupt_migration(script, 'manifest.json')
+    assert subprocess.run(['sh', '-c', script]).returncode == 4
+    # A fresh tmpfs after reboot removes only the volatile guard.
+    guard = supervisor_lock.with_name(supervisor_lock.name + '.mapster-migration')
+    guard.rmdir()
+    subprocess.check_call(['sh', '-c', script])
+    assert not guard.exists()
+    assert {p.name: p.read_bytes() for p in root.iterdir()} == {**new, 'ascent_picker_rt': b'picker'}

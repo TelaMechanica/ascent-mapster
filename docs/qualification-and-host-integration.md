@@ -155,6 +155,21 @@ control files, and verifies the replacement against the shared payload before
 returning success. A failed replacement restores the original files. The
 command leaves activation to the receiver adapter.
 
+On interruption, keep the staging files and the transaction intact. Inspect
+the receiver again and verify inactivity before explicitly retrying the same
+migration. The worker recognizes only its own transition link. It checks
+both generations of control files, the original backup for a mixed state,
+and the shared payload before recovery. It refuses other locks, unknown files
+and changed payloads. An already completed switch needs no second replacement.
+The worker uses atomic symbolic link creation with `ln -sT`. It serializes
+attempts with `flock` when available. Without it, a killed process leaves a
+volatile guard until reboot. Never remove that guard to force a retry.
+Confirm the receiver supports these operations before live qualification.
+
+The activation archive retains its historical migration module as a frozen
+input in `tools/compat` for the two imported path constants. Only the separate
+migration archive runs the updated switch command.
+
 Build the reviewed migration worker with
 `python -m tools.build_classic_status_program classic-migrate.zip --action migrate`.
 Use `classic-migration.zip` for the separate staged control files. The

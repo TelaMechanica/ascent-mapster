@@ -54,7 +54,13 @@ def build(output: Path, action: str = 'status') -> dict:
             member = ZipInfo(name)
             member.create_system = 3
             member.external_attr = 0o100644 << 16
-            archive.writestr(member, (root / name).read_bytes())
+            # The historical activation archives import only the two supervisor
+            # paths. Preserve their exact bytes without shipping the old migration
+            # as the callable migration worker.
+            source = root / name
+            if action in ('activate', 'activate_stock') and name == 'host/mapster_classic_migrate.py':
+                source = root / 'tools/compat/activation-migrate.py.txt'
+            archive.writestr(member, source.read_bytes())
     return {
         'archive_digest': sha256(output.read_bytes()).hexdigest(),
         'files': files,
