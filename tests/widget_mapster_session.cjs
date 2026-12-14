@@ -68,3 +68,62 @@ main().then(() => { finished = true; }).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
+
+async function testOwnship() {
+  const handlers = {};
+  const fields = {'#ownshipEnabled': {checked: true}, '#ownshipCallsign': {value: 'Fixture'},
+                  '#ownshipStale': {value: '45'}};
+  const doc = {readyState:'loading', addEventListener() {},
+    querySelector: name => fields[name] || {addEventListener: (_, fn) => {handlers[name]=fn;}}};
+  const ctx = vm.createContext({document:doc, location:{search:'?view=receiver'}, URLSearchParams});
+  const evaluate = code => vm.runInContext(code,ctx);
+  evaluate(source);
+  evaluate('render=()=>{};fetchJson=()=>read();post=(_,data)=>save(data)');
+  const current = () => report('selected','boot',{'mapster.ownship':{available:true}});
+  const bind = value => {
+    ctx.next = value;
+    evaluate('mapsState().receiverDocument=next;bindOwnship()');
+  };
+  const panel = () => evaluate('ownshipPanel()');
+  bind(null);
+  assert.equal(panel(),'');
+  bind({embedded_receiver_actions:['ownship']});
+  assert.equal(panel(),'');
+  bind(current());
+  assert.match(panel(), /READ OWNSHIP/);
+  let finish;
+  ctx.read = () => new Promise(resolve=>{finish=resolve;});
+  const outstanding=handlers['#ownshipRead']();
+  bind(current());
+  const reply = {ok:true,installed:true,running:true,receiver_session:current().runtime_capabilities.receiver_session,
+    configuration:{ring:'rx',revision:'original',callsign:'Fixture',enabled:false,stale_seconds:30}};
+  finish(reply);
+  await outstanding;
+  assert.doesNotMatch(panel(), /SAVE OWNSHIP/);
+  ctx.read = async()=>({...reply,receiver_session:{receiver_id:'selected',boot_id:'previous'}});
+  await handlers['#ownshipRead']();
+  assert.doesNotMatch(panel(), /SAVE OWNSHIP/);
+  ctx.read = async()=>reply;
+  await handlers['#ownshipRead']();
+  assert.match(panel(), /SAVE OWNSHIP/);
+  let writes=0;
+  ctx.save = async data => {
+    writes++;
+    assert.equal(data.expected_boot_id,'boot');
+    assert.equal(data.revision,'original');
+    assert.equal(data.ring,'rx');
+    assert.equal(data.stale_seconds,45);
+  };
+  await handlers['#ownshipSave']();
+  assert.equal(writes,1);
+  assert.match(panel(), /Save unconfirmed/);
+  assert.doesNotMatch(panel(), /SAVE OWNSHIP/);
+  await handlers['#ownshipRead']();
+  ctx.read = async()=>({...reply,configuration:{...reply.configuration,enabled:true,stale_seconds:45}});
+  await handlers['#ownshipSave']();
+  assert.equal(writes,2);
+  assert.doesNotMatch(panel(), /unconfirmed/);
+  assert.match(panel(), /value="45"/);
+  console.log('Ownship requires a current receiver session and verified settings readback');
+}
+testOwnship().catch(error=>{console.error(error);process.exitCode=1;});
