@@ -97,3 +97,16 @@ python tools/build_mapster_widget.py mapster-standalone.zip   # from a committed
 
 These use synthetic data and a fake runtime-bridge double. They do not qualify
 hardware, on-VRX display or receiver output.
+
+## Ascent VRX shared startup
+
+On the first-generation Ascent VRX, Mapster and Picker share a passive RC
+input reader. The desktop package version and shared startup version are
+independent. Startup 1.2.10 skips the Ground executable observed on 19.2.17.
+Startup 1.2.11 recognizes that build and retains the 19.2.14 selection.
+
+The receiver selects the reader when Ground starts. A successful package
+import or an idle map engine does not prove that the reader started. Check
+for fresh channel changes and a visible zoom change after a receiver restart.
+The native display has its own startup and fallback path. If a map fails to
+appear, check display status separately from the selected map and input.
