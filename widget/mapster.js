@@ -139,6 +139,7 @@ async function reloadMaps(){
   const m=mapsState();
   const hostOnly=m.view==='packages',request={};m.documentRequest=request;
   m.receiverDocument=null;
+  if(hostOnly)m.statusSession=null;
   try{
     const doc=await fetchJson(hostOnly?'/api/maps?host_only=1':'/api/maps',true,10000);
     if(m.documentRequest!==request)return;
@@ -148,7 +149,28 @@ async function reloadMaps(){
       m.view='packages';
       return reloadMaps();
     }
-    if(!hostOnly)m.receiverDocument=doc;
+    if(!hostOnly){
+      m.receiverDocument=doc;
+      // The embedded host rechecks this binding before and after the read.
+      // Standalone and offline package views never initiate a connection.
+      const session=doc.runtime_capabilities?.receiver_session;
+      if(doc.receiver_bound===true && session && receiverAction('status')){
+        const key=JSON.stringify([session.receiver_id,session.boot_id,session.selection_epoch]);
+        if(m.statusSession!==key){
+          m.statusSession=key;
+          if(!doc.vrx?.connected && !deployState().job?.running){
+            try{
+              const snapshot=await post('/api/maps/vrx-status',{});
+              if(m.documentRequest!==request)return;
+              doc.vrx=snapshot.vrx;
+            }catch(error){
+              if(m.documentRequest!==request)return;
+              deployState().error=error;
+            }
+          }
+        }
+      }else m.statusSession=null;
+    }
     if(!m.buildObservation||!m.buildObservation.running)m.buildObservation=doc.build;
     queueMapBuildPoll();
     if(!hostOnly){ const c=cotState(); c.receiver=doc.vrx?.cot??null; c.receiverReadAt=Date.now(); }

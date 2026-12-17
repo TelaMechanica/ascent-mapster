@@ -54,6 +54,24 @@ async function main() {
   pending[6]({receiver_bound: false});
   await unbound;
   assert.equal(run("receiverAction('aircraft')"), false);
+  run("mapsState().view='receiver';const reads=[];const post=(url)=>new Promise(resolve=>reads.push({url,resolve}));");
+  const status={'mapster.status':{available:true}};
+  const open=run('reloadMaps()');
+  pending[7](report('receiver-b','boot-c',status));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run('reads[0].url'),'/api/maps/vrx-status');
+  const reboot=run('reloadMaps()');
+  pending[8](report('receiver-b','boot-d',status));
+  await new Promise(resolve=>setImmediate(resolve));
+  run('reads[1].resolve({vrx:{connected:true,map_file_missing:true}})');
+  await reboot;
+  run('reads[0].resolve({vrx:{connected:true,widget_active:true}})');
+  await open;
+  assert.equal(run('mapsState().doc.vrx.map_file_missing'),true);
+  const refresh=run('reloadMaps()');
+  pending[9](report('receiver-b','boot-d',status));
+  await refresh;
+  assert.equal(run('reads.length'),2);
   console.log('Mapster discarded stale capabilities and required a bound boot and operation');
 }
 
